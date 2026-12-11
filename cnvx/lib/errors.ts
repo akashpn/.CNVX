@@ -1,0 +1,51 @@
+// Friendly messages only. Raw tool output never reaches the user.
+
+export class AppError extends Error {
+  constructor(
+    message: string,
+    public readonly status: number = 400,
+    public readonly retryAfterSeconds?: number,
+  ) {
+    super(message);
+    this.name = "AppError";
+  }
+}
+
+export const MSG = {
+  badUrl: "that doesn't look like a valid link. check it and try again.",
+  blockedUrl: "that link can't be used.",
+  unsupportedFile: "this file type isn't supported.",
+  fileMismatch: "this file doesn't look like what its extension says.",
+  tooLarge: (mb: number) => `this file is too large. the limit is ${mb} mb.`,
+  rateLimited: "too many requests. wait a moment and try again.",
+  busy: "we're busy right now. try again in a minute.",
+  notFound: "this file isn't available. it may have expired.",
+  timeout: "this took too long and was stopped. try a shorter or smaller file.",
+  generic: "something went wrong. try again.",
+} as const;
+
+// Ordered: first match wins. Patterns are matched against yt-dlp / ffmpeg /
+// pandoc stderr, lowercased.
+const TOOL_ERRORS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/private video|this video is private|private account|private post/, "this one is private. only the owner can access it."],
+  [/sign in to confirm your age|age[- ]restricted|confirm your age/, "this video is age restricted and can't be fetched."],
+  [/sign in|log ?in|login required|cookies|authentication/, "this needs a login, so it can't be fetched."],
+  [/not available in your country|geo[- ]?restrict|blocked it in your country|not made this video available/, "this isn't available in our region."],
+  [/video unavailable|has been removed|no longer available|does not exist|been deleted|http error 404/, "this has been removed or doesn't exist."],
+  [/unsupported url|no suitable extractor|unable to extract|no video formats found|no video could be found/, "we couldn't find media at that link."],
+  [/http error 429|too many requests|rate[- ]limit/, "the site is limiting requests right now. try again in a few minutes."],
+  [/does not pass filter|longer than/, "this is longer than we allow."],
+  [/larger than max-filesize|file is larger|max-filesize/, "this is larger than we allow."],
+  [/timed out|timeout|connection reset|temporary failure in name resolution/, "the connection failed. try again."],
+  [/invalid data found|moov atom not found|could not find codec|error while decoding|unknown format/, "this file looks damaged or isn't a valid media file."],
+  [/no space left/, "we're out of room right now. try again in a minute."],
+];
+
+export function friendlyMessage(raw: unknown): string {
+  if (raw instanceof AppError) return raw.message;
+  const text = (raw instanceof Error ? raw.message : String(raw ?? "")).toLowerCase();
+  for (const [pattern, message] of TOOL_ERRORS) {
+    if (pattern.test(text)) return message;
+  }
+  return MSG.generic;
+}
