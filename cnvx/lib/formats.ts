@@ -26,8 +26,106 @@ const MIME: Record<string, string> = {
   png: "image/png",
   webp: "image/webp",
   gif: "image/gif",
+  avif: "image/avif",
+  tiff: "image/tiff",
+  bmp: "image/bmp",
+  pdf: "application/pdf",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  txt: "text/plain; charset=utf-8",
+  html: "text/html; charset=utf-8",
+  epub: "application/epub+zip",
+  md: "text/markdown; charset=utf-8",
 };
 
 export function mimeForExtension(ext: string): string {
   return MIME[ext.toLowerCase()] ?? "application/octet-stream";
+}
+
+// ---------- convert: ffmpeg ----------
+
+const H264_AAC = [
+  "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
+  // yuv420p needs even dimensions
+  "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+  "-c:a", "aac", "-b:a", "160k",
+];
+
+/** Encoder settings per output format (video containers, then audio-only). */
+const FFMPEG_VIDEO: Record<string, readonly string[]> = {
+  mp4: [...H264_AAC, "-movflags", "+faststart"],
+  mkv: H264_AAC,
+  mov: [...H264_AAC, "-movflags", "+faststart"],
+  webm: ["-c:v", "libvpx-vp9", "-crf", "32", "-b:v", "0", "-row-mt", "1", "-deadline", "good", "-cpu-used", "4", "-c:a", "libopus", "-b:a", "128k"],
+  avi: ["-c:v", "mpeg4", "-q:v", "5", "-c:a", "libmp3lame", "-q:a", "4"],
+  gif: ["-an", "-vf", "fps=12,scale='min(480,iw)':-2:flags=lanczos,split[a][b];[a]palettegen[p];[b][p]paletteuse"],
+};
+
+const FFMPEG_AUDIO: Record<string, readonly string[]> = {
+  mp3: ["-c:a", "libmp3lame", "-q:a", "2"],
+  aac: ["-c:a", "aac", "-b:a", "192k"],
+  m4a: ["-c:a", "aac", "-b:a", "192k"],
+  wav: ["-c:a", "pcm_s16le"],
+  flac: ["-c:a", "flac"],
+  ogg: ["-c:a", "libvorbis", "-q:a", "5"],
+  opus: ["-c:a", "libopus", "-b:a", "128k"],
+};
+
+export function isAudioFormat(format: string): boolean {
+  return format in FFMPEG_AUDIO;
+}
+
+/** Stream selection + encoder args for ffmpeg (everything between -i and the output path). */
+export function ffmpegOutputArgs(format: string): string[] {
+  const audio = FFMPEG_AUDIO[format];
+  // -vn / explicit maps drop cover art and subtitle streams
+  if (audio) return ["-vn", "-map", "0:a:0", ...audio];
+  const video = FFMPEG_VIDEO[format];
+  if (!video) throw new Error(`no ffmpeg settings for ${format}`);
+  return ["-map", "0:v:0", ...(format === "gif" ? [] : ["-map", "0:a:0?"]), ...video];
+}
+
+// ---------- convert: pandoc ----------
+
+const PANDOC_READER: Record<string, string> = {
+  docx: "docx",
+  md: "markdown",
+  txt: "markdown",
+  html: "html",
+  htm: "html",
+  epub: "epub",
+  odt: "odt",
+  rtf: "rtf",
+};
+
+const PANDOC_WRITER: Record<string, string> = {
+  pdf: "html5", // rendered to pdf by weasyprint in a second step
+  docx: "docx",
+  txt: "plain",
+  html: "html5",
+  epub: "epub3",
+  md: "gfm",
+};
+
+// The docx and epub writers read pandoc's own data files, which --sandbox blocks.
+const NEEDS_DATA_FILES = new Set(["docx", "epub"]);
+
+/**
+ * Pandoc args that turn `input` into `output`. Untrusted documents must not read
+ * local files or fetch urls: --sandbox blocks that, and where it can't be used
+ * (see above) `safeFilter` strips the references instead.
+ */
+export function pandocArgs(
+  inputExt: string,
+  format: string,
+  input: string,
+  output: string,
+  title: string,
+  safeFilter: string,
+): string[] {
+  const from = PANDOC_READER[inputExt];
+  const to = PANDOC_WRITER[format];
+  if (!from || !to) throw new Error(`no pandoc settings for ${inputExt} -> ${format}`);
+  const guard = NEEDS_DATA_FILES.has(format) ? ["--lua-filter", safeFilter] : ["--sandbox"];
+  const standalone = format === "html" || format === "pdf" || format === "epub" ? ["-s", "--metadata", `title=${title}`] : [];
+  return [...guard, "-f", from, "-t", to, ...standalone, "-o", output, input];
 }
