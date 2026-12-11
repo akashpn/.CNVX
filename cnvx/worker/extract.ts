@@ -6,6 +6,7 @@ import { AppError } from "../lib/errors";
 import { ensureJobDir, extensionOf } from "../lib/files";
 import { ffmpegOutputArgs } from "../lib/formats";
 import type { ExtractJobData, ExtractKind, JobProgress, JobResult } from "../lib/types";
+import { validateUrl } from "../lib/validate";
 import { ytdlpBaseArgs } from "../lib/ytdlp";
 import { ffprobe, runFfmpeg } from "./ffmpeg";
 import { run } from "./run";
@@ -44,6 +45,8 @@ export async function extract(
   const report = progressReporter(job, (e) => log(`progress update failed: ${e.message}`));
 
   report({ pct: null, stage: "fetching" });
+  // Checked again here: the job may have waited in the queue, and DNS can change meanwhile.
+  await validateUrl(data.url);
 
   const args = [
     "--newline",
