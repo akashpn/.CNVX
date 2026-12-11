@@ -10,7 +10,8 @@
     "worker": "tsx worker/index.ts",
     "dev:all": "concurrently -n web,worker -c auto \"npm:dev\" \"npm:worker\"",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "start:all": "bash scripts/start-all.sh"
   },
   "dependencies": {
     "bullmq": "^6.7.13",
