@@ -20,6 +20,8 @@ export const MSG = {
   rateLimited: "too many requests. wait a moment and try again.",
   busy: "we're busy right now. try again in a minute.",
   notFound: "this file isn't available. it may have expired.",
+  tooLong: (min: number) => `this is longer than we allow. the limit is ${min} minutes.`,
+  outputTooLarge: "the result would be larger than we allow. try a shorter or smaller file.",
   timeout: "this took too long and was stopped. try a shorter or smaller file.",
   generic: "something went wrong. try again.",
 } as const;

@@ -51,7 +51,6 @@ export function safeJoin(jobId: string, name: string): string {
 export function sanitizeFilename(name: string, fallback = "file"): string {
   const base = name.split(/[\\/]/).pop() ?? "";
   const cleaned = base
-    // eslint-disable-next-line no-control-regex
     .replace(/[\u0000-\u001f\u007f<>:"|?*]/g, "")
     .replace(/\s+/g, " ")
     .trim()

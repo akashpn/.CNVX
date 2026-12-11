@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import { Worker, type Job } from "bullmq";
 import { Redis } from "ioredis";
-import { CANCEL_CHANNEL, CLEANUP_INTERVAL_MS, config, QUEUE_NAME } from "../lib/config";
+import { CANCEL_CHANNEL, CANCEL_KEY_PREFIX, CLEANUP_INTERVAL_MS, config, QUEUE_NAME } from "../lib/config";
 import { AppError, toStoredFailure } from "../lib/errors";
 import { cleanupOldFiles, jobDir } from "../lib/files";
 import { getRedis, redisConnection } from "../lib/redis";
@@ -20,6 +20,8 @@ async function processJob(job: Job<JobData, JobResult>): Promise<JobResult> {
   const controller = new AbortController();
   running.set(data.jobId, controller);
   try {
+    // A cancel that arrived before this job was registered left only the flag.
+    if (await getRedis().exists(CANCEL_KEY_PREFIX + data.jobId)) controller.abort();
     switch (data.type) {
       case "extract":
         return await extract(job as Job<ExtractJobData, JobResult>, controller.signal, log);
