@@ -30,3 +30,21 @@ export function detectTools(): Promise<ToolStatus[]> {
   cached ??= Promise.all(CHECKS.map(check));
   return cached;
 }
+
+let cachedEncoders: Promise<Set<string>> | undefined;
+
+/** Names of the ffmpeg encoders on this machine (empty if ffmpeg is missing). Cached. */
+export function detectEncoders(): Promise<Set<string>> {
+  cachedEncoders ??= run({ cmd: "ffmpeg", args: ["-hide_banner", "-encoders"], timeoutMs: 10_000 }).then(
+    ({ stdout }) => {
+      const names = new Set<string>();
+      for (const line of stdout.split("\n")) {
+        const m = /^\s*[VAS][.\w]{5}\s+(\S+)/.exec(line); // flags column, then encoder name
+        if (m?.[1]) names.add(m[1]);
+      }
+      return names;
+    },
+    () => new Set<string>(), // no ffmpeg: nothing it makes is offered
+  );
+  return cachedEncoders;
+}

@@ -9,7 +9,7 @@ import { ensureJobDir, extensionOf, jobDir, newJobId, sanitizeFilename } from ".
 import { errorResponse } from "../../../lib/http";
 import { assertQueueCapacity, getQueue } from "../../../lib/queue";
 import { enforceRateLimit } from "../../../lib/ratelimit";
-import { detectTools } from "../../../lib/tools";
+import { getCapabilities } from "../../../lib/capabilities";
 import type { Category } from "../../../lib/types";
 import { categoryForExtension, isAllowedOutput } from "../../../lib/validate";
 
@@ -108,9 +108,10 @@ export async function POST(request: Request): Promise<Response> {
     counted = false;
 
     const format = fields.format;
-    if (!isAllowedOutput(upload.category, format)) throw new AppError("that format isn't available for this file.");
-    if (format === "pdf" && !(await detectTools()).some((t) => t.name === "weasyprint" && t.available)) {
-      throw new AppError("pdf isn't available right now.");
+    // only formats this machine can really produce (see /api/capabilities)
+    const offered = (await getCapabilities()).convert.formats[upload.category];
+    if (!isAllowedOutput(upload.category, format) || !offered.includes(format)) {
+      throw new AppError("that format isn't available for this file.");
     }
 
     let quality: number | undefined;
