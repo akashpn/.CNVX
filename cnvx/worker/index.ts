@@ -6,7 +6,8 @@ import { AppError, toStoredFailure } from "../lib/errors";
 import { cleanupOldFiles, jobDir } from "../lib/files";
 import { getRedis, redisConnection } from "../lib/redis";
 import { detectTools } from "../lib/tools";
-import type { ExtractJobData, JobData, JobResult } from "../lib/types";
+import type { ConvertJobData, ExtractJobData, JobData, JobResult } from "../lib/types";
+import { convert } from "./convert";
 import { extract } from "./extract";
 
 const log = (msg: string) => console.log(`[worker] ${msg}`);
@@ -23,8 +24,7 @@ async function processJob(job: Job<JobData, JobResult>): Promise<JobResult> {
       case "extract":
         return await extract(job as Job<ExtractJobData, JobResult>, controller.signal, log);
       case "convert":
-        // arrives with build step 4
-        throw new Error("convert jobs are not available yet");
+        return await convert(job as Job<ConvertJobData, JobResult>, controller.signal, log);
     }
   } catch (err) {
     await fs.promises.rm(jobDir(data.jobId), { recursive: true, force: true });
