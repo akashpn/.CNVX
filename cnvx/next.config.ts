@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   agentRules: false, // no generated AGENTS.md; CLAUDE.md is the project guide
+  experimental: { agentUpgrade: false },
   // Loaded at runtime from node_modules instead of being bundled (BullMQ reads its own lua files).
   serverExternalPackages: ["bullmq", "ioredis"],
   async headers() {

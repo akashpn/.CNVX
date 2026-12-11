@@ -2,6 +2,7 @@ import { AppError, MSG } from "../../../lib/errors";
 import { EXTRACT_FORMATS, QUALITIES } from "../../../lib/formats";
 import { errorResponse, readJsonObject } from "../../../lib/http";
 import { assertQueueCapacity, getQueue } from "../../../lib/queue";
+import { enforceRateLimit } from "../../../lib/ratelimit";
 import { newJobId } from "../../../lib/files";
 import type { ExtractKind } from "../../../lib/types";
 import { validateUrl } from "../../../lib/validate";
@@ -13,6 +14,7 @@ const KINDS: readonly ExtractKind[] = ["video", "audio", "image"];
 
 export async function POST(request: Request): Promise<Response> {
   try {
+    await enforceRateLimit(request);
     const body = await readJsonObject(request);
     const url = await validateUrl(body.url);
 

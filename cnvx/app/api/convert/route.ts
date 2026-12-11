@@ -3,11 +3,12 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import busboy from "busboy";
-import { config } from "../../../lib/config";
+import { config, MAX_CONCURRENT_UPLOADS } from "../../../lib/config";
 import { AppError, MSG } from "../../../lib/errors";
 import { ensureJobDir, extensionOf, jobDir, newJobId, sanitizeFilename } from "../../../lib/files";
 import { errorResponse } from "../../../lib/http";
 import { assertQueueCapacity, getQueue } from "../../../lib/queue";
+import { enforceRateLimit } from "../../../lib/ratelimit";
 import { detectTools } from "../../../lib/tools";
 import type { Category } from "../../../lib/types";
 import { categoryForExtension, isAllowedOutput } from "../../../lib/validate";
@@ -16,6 +17,9 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const MAX_FIELD_BYTES = 64;
+
+// Uploads being written right now. Caps how much disk in-flight uploads can claim.
+let activeUploads = 0;
 
 interface Upload {
   originalName: string;
@@ -81,7 +85,9 @@ function receive(request: Request, dir: string): Promise<{ upload: Upload; field
 
 export async function POST(request: Request): Promise<Response> {
   let jobId: string | undefined;
+  let counted = false;
   try {
+    await enforceRateLimit(request);
     if (!request.headers.get("content-type")?.toLowerCase().startsWith("multipart/form-data")) {
       throw new AppError("that request couldn't be read.");
     }
@@ -91,10 +97,15 @@ export async function POST(request: Request): Promise<Response> {
       throw new AppError(MSG.tooLarge(config.maxUploadMb), 413);
     }
     await assertQueueCapacity();
+    if (activeUploads >= MAX_CONCURRENT_UPLOADS) throw new AppError(MSG.busy, 503, 30);
+    activeUploads++;
+    counted = true;
 
     jobId = newJobId();
     const dir = await ensureJobDir(jobId);
     const { upload, fields } = await receive(request, dir);
+    activeUploads--;
+    counted = false;
 
     const format = fields.format;
     if (!isAllowedOutput(upload.category, format)) throw new AppError("that format isn't available for this file.");
@@ -115,6 +126,7 @@ export async function POST(request: Request): Promise<Response> {
     );
     return Response.json({ jobId }, { status: 202 });
   } catch (err) {
+    if (counted) activeUploads--;
     if (jobId) await fs.promises.rm(jobDir(jobId), { recursive: true, force: true });
     return errorResponse(err);
   }

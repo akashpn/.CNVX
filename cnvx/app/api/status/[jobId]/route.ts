@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { CANCEL_CHANNEL } from "../../../../lib/config";
+import { CANCEL_CHANNEL, CANCEL_KEY_PREFIX, JOB_RETENTION_SECONDS } from "../../../../lib/config";
 import { AppError, MSG, readStoredFailure } from "../../../../lib/errors";
 import { isUuid, jobDir } from "../../../../lib/files";
 import { errorResponse } from "../../../../lib/http";
@@ -63,13 +63,25 @@ export async function DELETE(_request: Request, ctx: Ctx): Promise<Response> {
   try {
     const job = await findJob(ctx.params);
     const id = job.id as string;
+    const redis = getRedis();
+    // The flag covers a job the worker is just picking up: it checks the flag
+    // after it registers, so a cancel can't fall between the two.
+    await redis.set(CANCEL_KEY_PREFIX + id, "1", "EX", JOB_RETENTION_SECONDS);
     const state = await job.getState();
-    if (state === "active") {
-      // The worker owns the process; it kills it and cleans the folder.
-      await getRedis().publish(CANCEL_CHANNEL, id);
-    } else {
-      await job.remove();
+    let removed = false;
+    if (state !== "active") {
+      try {
+        await job.remove();
+        removed = true;
+      } catch {
+        // the worker locked it between our check and the remove: it is running now
+      }
+    }
+    if (removed) {
       await fs.promises.rm(jobDir(id), { recursive: true, force: true });
+    } else {
+      // The worker owns the process; it kills it and cleans the folder.
+      await redis.publish(CANCEL_CHANNEL, id);
     }
     return Response.json({ ok: true });
   } catch (err) {

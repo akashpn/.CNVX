@@ -1,4 +1,6 @@
-import dns from "node:dns/promises";
+import dns from "node:dns";
+import http from "node:http";
+import https from "node:https";
 import net from "node:net";
 import { MAX_URL_LENGTH } from "./config";
 import { AppError, MSG } from "./errors";
@@ -74,11 +76,8 @@ export function isBlockedIp(ip: string): boolean {
   return true;
 }
 
-/**
- * Validate a user-supplied URL. Returns the normalized URL string.
- * Throws AppError with a friendly message on anything unsafe.
- */
-export async function validateUrl(raw: unknown): Promise<URL> {
+/** Static checks plus a DNS check of one URL. Does not follow redirects. */
+async function checkUrl(raw: unknown): Promise<URL> {
   if (typeof raw !== "string") throw new AppError(MSG.badUrl);
   const trimmed = raw.trim();
   if (trimmed === "" || trimmed.length > MAX_URL_LENGTH) throw new AppError(MSG.badUrl);
@@ -104,7 +103,7 @@ export async function validateUrl(raw: unknown): Promise<URL> {
 
   let addresses: { address: string }[];
   try {
-    addresses = await dns.lookup(host, { all: true });
+    addresses = await dns.promises.lookup(host, { all: true });
   } catch {
     throw new AppError(MSG.badUrl);
   }
@@ -112,6 +111,65 @@ export async function validateUrl(raw: unknown): Promise<URL> {
     throw new AppError(MSG.blockedUrl);
   }
   return url;
+}
+
+// ---------- redirects ----------
+
+const MAX_REDIRECTS = 5;
+const HOP_TIMEOUT_MS = 5000;
+
+/** DNS lookup for our own requests: refuses blocked addresses at connect time, so a rebinding host can't swap in a private one. */
+const guardedLookup: net.LookupFunction = (hostname, options, callback) => {
+  dns.lookup(hostname, { all: true }, (err, addresses) => {
+    if (err) return callback(err, "", 4);
+    const bad = addresses.some((a) => isBlockedIp(a.address));
+    if (bad || addresses.length === 0) {
+      return callback(Object.assign(new Error("blocked address"), { code: "CNVX_BLOCKED" }), "", 4);
+    }
+    const first = addresses[0]!;
+    if (options.all) return (callback as unknown as (e: null, a: dns.LookupAddress[]) => void)(null, addresses);
+    callback(null, first.address, first.family);
+  });
+};
+
+function fetchHop(url: URL): Promise<{ status: number; location: string | undefined }> {
+  return new Promise((resolve, reject) => {
+    const lib = url.protocol === "https:" ? https : http;
+    const req = lib.request(
+      url,
+      { method: "GET", lookup: guardedLookup, timeout: HOP_TIMEOUT_MS, headers: { "user-agent": "Mozilla/5.0 (compatible; cnvx)", range: "bytes=0-0" } },
+      (res) => {
+        res.destroy(); // headers are all we need
+        resolve({ status: res.statusCode ?? 0, location: res.headers.location });
+      },
+    );
+    req.on("timeout", () => req.destroy(new Error("timeout")));
+    req.on("error", reject);
+    req.end();
+  });
+}
+
+/**
+ * Validate a user-supplied URL, then walk its redirects and validate every hop
+ * the same way, so a public link can't bounce to a private address. The
+ * original URL is returned; yt-dlp still gets what the user pasted.
+ * Throws AppError with a friendly message on anything unsafe.
+ */
+export async function validateUrl(raw: unknown): Promise<URL> {
+  const original = await checkUrl(raw);
+  let current = original;
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    let res: { status: number; location: string | undefined };
+    try {
+      res = await fetchHop(current);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "CNVX_BLOCKED") throw new AppError(MSG.blockedUrl);
+      return original; // unreachable or slow: yt-dlp reports that in its own words
+    }
+    if (res.status < 300 || res.status >= 400 || !res.location) return original;
+    current = await checkUrl(new URL(res.location, current).href);
+  }
+  throw new AppError(MSG.badUrl); // redirect loop
 }
 
 // ---------- upload allowlists ----------

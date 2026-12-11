@@ -6,42 +6,16 @@ import { AppError, MSG } from "../lib/errors";
 import { ensureJobDir, extensionOf, isInside, jobDir, sanitizeFilename } from "../lib/files";
 import { ffmpegOutputArgs, isAudioFormat, pandocArgs } from "../lib/formats";
 import type { Category, ConvertJobData, JobProgress, JobResult } from "../lib/types";
+import { assertDuration, ffprobe, runFfmpeg, type Probe } from "./ffmpeg";
 import { run } from "./run";
 import { describeFile, progressReporter } from "./shared";
 
 type Report = (p: JobProgress) => void;
 
+// Decoded size limit: a small file can claim enormous dimensions.
+const MAX_PIXELS = 100_000_000;
+
 const SAFE_FILTER = path.join(import.meta.dirname, "pandoc-safe.lua");
-
-interface Probe {
-  duration: number | null;
-  hasVideo: boolean;
-  hasAudio: boolean;
-  videoCodec: string | null;
-}
-
-async function ffprobe(file: string, signal: AbortSignal): Promise<Probe> {
-  const { stdout } = await run({
-    cmd: "ffprobe",
-    args: ["-v", "error", "-print_format", "json", "-show_format", "-show_streams", file],
-    timeoutMs: 30_000,
-    signal,
-  });
-  const info = JSON.parse(stdout) as {
-    format?: { duration?: string };
-    streams?: Array<{ codec_type?: string; codec_name?: string; disposition?: { attached_pic?: number } }>;
-  };
-  const streams = info.streams ?? [];
-  // cover art in an mp3/m4a shows up as a video stream; it is not a video
-  const video = streams.find((s) => s.codec_type === "video" && s.disposition?.attached_pic !== 1);
-  const duration = Number(info.format?.duration);
-  return {
-    duration: Number.isFinite(duration) && duration > 0 ? duration : null,
-    hasVideo: video !== undefined,
-    hasAudio: streams.some((s) => s.codec_type === "audio"),
-    videoCodec: video?.codec_name ?? null,
-  };
-}
 
 // ---------- content sniffing: trust bytes, not the extension ----------
 
@@ -75,7 +49,7 @@ async function sniffImage(file: string, ext: string, signal: AbortSignal): Promi
     return;
   }
   try {
-    await sharp(file).metadata();
+    await sharp(file, { limitInputPixels: MAX_PIXELS }).metadata();
   } catch {
     throw new AppError(MSG.fileMismatch);
   }
@@ -100,6 +74,7 @@ async function sniff(d: ConvertJobData, signal: AbortSignal): Promise<Probe | nu
       // video needs a picture unless only its sound is being kept
       const needsVideo = d.category === "video" && !isAudioFormat(d.format);
       if (needsVideo ? !probe.hasVideo : !probe.hasAudio) throw new AppError(MSG.fileMismatch);
+      assertDuration(probe);
       return probe;
     }
   }
@@ -108,35 +83,19 @@ async function sniff(d: ConvertJobData, signal: AbortSignal): Promise<Probe | nu
 // ---------- runners ----------
 
 async function convertMedia(d: ConvertJobData, probe: Probe, output: string, report: Report, signal: AbortSignal) {
-  report({ pct: probe.duration === null ? null : 0, stage: "converting" });
-  await run({
-    cmd: "ffmpeg",
-    args: [
-      "-hide_banner", "-nostdin", "-y", "-loglevel", "error",
-      "-progress", "pipe:1", "-nostats",
-      "-i", d.inputPath,
-      ...ffmpegOutputArgs(d.format),
-      output,
-    ],
+  await runFfmpeg({
+    input: d.inputPath,
+    outputArgs: ffmpegOutputArgs(d.format),
+    output,
+    duration: probe.duration,
+    report,
     signal,
-    onLine(line, stream) {
-      if (stream !== "stdout" || probe.duration === null) return;
-      const m = /^out_time_us=(\d+)$/.exec(line); // "N/A" at the very start is ignored
-      if (m?.[1]) {
-        const pct = (Number(m[1]) / 1_000_000 / probe.duration) * 100;
-        report({ pct: Math.min(Math.max(pct, 0), 99), stage: "converting" });
-      }
-    },
   });
 }
 
 /** Sharp has no bmp codec, so bmp goes through ffmpeg on the way in and out. */
 async function ffmpegImage(input: string, output: string, signal: AbortSignal): Promise<void> {
-  await run({
-    cmd: "ffmpeg",
-    args: ["-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-i", input, "-frames:v", "1", output],
-    signal,
-  });
+  await runFfmpeg({ input, outputArgs: ["-frames:v", "1"], output, duration: null, report: () => {}, signal });
 }
 
 async function convertImage(d: ConvertJobData, dir: string, output: string, report: Report, signal: AbortSignal) {
@@ -147,7 +106,7 @@ async function convertImage(d: ConvertJobData, dir: string, output: string, repo
     await ffmpegImage(d.inputPath, source, signal);
   }
 
-  let image = sharp(source).rotate(); // honour EXIF orientation
+  let image = sharp(source, { limitInputPixels: MAX_PIXELS }).rotate(); // honour EXIF orientation
   const flat = d.format === "jpg" || d.format === "bmp";
   if (flat) image = image.flatten({ background: "#ffffff" }); // no alpha in jpg/bmp
   const quality = d.quality;
