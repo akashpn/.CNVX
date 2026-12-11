@@ -4,8 +4,10 @@ import type { Job } from "bullmq";
 import { config } from "../lib/config";
 import { AppError } from "../lib/errors";
 import { ensureJobDir, extensionOf } from "../lib/files";
-import type { ExtractJobData, ExtractKind, JobResult } from "../lib/types";
+import { ffmpegOutputArgs } from "../lib/formats";
+import type { ExtractJobData, ExtractKind, JobProgress, JobResult } from "../lib/types";
 import { ytdlpBaseArgs } from "../lib/ytdlp";
+import { ffprobe, runFfmpeg } from "./ffmpeg";
 import { run } from "./run";
 import { describeFile, progressReporter } from "./shared";
 
@@ -86,8 +88,11 @@ export async function extract(
     },
   });
 
+  let output = await findOutput(dir, resultFile, data.kind);
+  if (data.kind === "video") output = await makeMp4Safe(path.resolve(dir, output), report, signal);
+
   report({ pct: null, stage: "finishing" });
-  return describeFile(dir, await findOutput(dir, resultFile, data.kind));
+  return describeFile(dir, output);
 }
 
 /**
@@ -109,4 +114,27 @@ async function findOutput(dir: string, resultFile: string, kind: ExtractKind): P
   const last = listed.split(/\r?\n/).filter(Boolean).pop();
   if (!last) throw new AppError("we couldn't find media at that link.");
   return last;
+}
+
+/**
+ * yt-dlp can merge any codec into mp4, but only h264 video with aac or mp3 audio
+ * plays everywhere. Anything else is re-encoded by ffmpeg (video is copied when
+ * it is already h264, so a sound-only fix is fast). Returns the final path.
+ */
+export async function makeMp4Safe(file: string, report: (p: JobProgress) => void, signal: AbortSignal): Promise<string> {
+  const probe = await ffprobe(file, signal);
+  const videoOk = probe.videoCodec === "h264";
+  const audioOk = probe.audioCodec === null || probe.audioCodec === "aac" || probe.audioCodec === "mp3";
+  if (videoOk && audioOk) return file;
+
+  const fixed = path.join(path.dirname(file), `${path.parse(file).name}.fixed.mp4`);
+  const outputArgs = videoOk
+    ? ["-map", "0:v:0", "-map", "0:a:0?", "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart"]
+    : ffmpegOutputArgs("mp4");
+  report({ pct: null, stage: "processing" });
+  await runFfmpeg({ input: file, outputArgs, output: fixed, duration: probe.duration, report, signal });
+  await fs.promises.rm(file, { force: true });
+  const final = file; // keep the name yt-dlp chose
+  await fs.promises.rename(fixed, final);
+  return final;
 }
