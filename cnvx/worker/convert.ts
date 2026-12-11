@@ -50,7 +50,8 @@ async function sniffImage(file: string, ext: string, signal: AbortSignal): Promi
   }
   try {
     await sharp(file, { limitInputPixels: MAX_PIXELS }).metadata();
-  } catch {
+  } catch (err) {
+    if (/pixel limit/i.test((err as Error).message)) throw new AppError("this image is too large to process.");
     throw new AppError(MSG.fileMismatch);
   }
 }
