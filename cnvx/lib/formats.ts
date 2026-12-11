@@ -129,3 +129,21 @@ export function pandocArgs(
   const standalone = format === "html" || format === "pdf" || format === "epub" ? ["-s", "--metadata", `title=${title}`] : [];
   return [...guard, "-f", from, "-t", to, ...standalone, "-o", output, input];
 }
+
+/** ffmpeg encoders each output needs. A format is only offered if all are present. */
+export const FFMPEG_REQUIRES: Record<string, readonly string[]> = {
+  mp4: ["libx264", "aac"],
+  mkv: ["libx264", "aac"],
+  mov: ["libx264", "aac"],
+  webm: ["libvpx-vp9", "libopus"],
+  avi: ["mpeg4", "libmp3lame"],
+  gif: ["gif"],
+  mp3: ["libmp3lame"],
+  aac: ["aac"],
+  m4a: ["aac"],
+  wav: ["pcm_s16le"],
+  flac: ["flac"],
+  ogg: ["libvorbis"],
+  opus: ["libopus"],
+  bmp: ["bmp"], // sharp can't write bmp, ffmpeg does
+};
