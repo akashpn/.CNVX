@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "worker": "tsx worker/index.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
