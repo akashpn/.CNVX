@@ -3,11 +3,11 @@ import path from "node:path";
 import type { Job } from "bullmq";
 import { config } from "../lib/config";
 import { AppError } from "../lib/errors";
-import { ensureJobDir, extensionOf, isInside } from "../lib/files";
-import { mimeForExtension } from "../lib/formats";
-import type { ExtractJobData, ExtractKind, JobProgress, JobResult } from "../lib/types";
+import { ensureJobDir, extensionOf } from "../lib/files";
+import type { ExtractJobData, ExtractKind, JobResult } from "../lib/types";
 import { ytdlpBaseArgs } from "../lib/ytdlp";
 import { run } from "./run";
+import { describeFile, progressReporter } from "./shared";
 
 const OUTPUT_TEMPLATE = "%(title).150B [%(id)s].%(ext)s";
 const RESULT_FILE = ".result";
@@ -29,17 +29,6 @@ function kindArgs(data: ExtractJobData): string[] {
     case "image":
       return ["--skip-download", "--write-thumbnail", "--convert-thumbnails", "jpg"];
   }
-}
-
-/** Report progress only when something visible changed. */
-function progressReporter(job: Job, onError: (err: Error) => void) {
-  let last = "";
-  return (p: JobProgress) => {
-    const key = `${p.stage}:${p.pct === null ? "-" : Math.floor(p.pct)}`;
-    if (key === last) return;
-    last = key;
-    job.updateProgress(p).catch(onError);
-  };
 }
 
 export async function extract(
@@ -120,11 +109,4 @@ async function findOutput(dir: string, resultFile: string, kind: ExtractKind): P
   const last = listed.split(/\r?\n/).filter(Boolean).pop();
   if (!last) throw new AppError("we couldn't find media at that link.");
   return last;
-}
-
-async function describeFile(dir: string, reported: string): Promise<JobResult> {
-  const file = path.resolve(dir, reported);
-  if (!isInside(dir, file)) throw new Error("yt-dlp reported a path outside the job folder");
-  const { size } = await fs.promises.stat(file);
-  return { path: file, name: path.basename(file), mime: mimeForExtension(extensionOf(file)), size };
 }
