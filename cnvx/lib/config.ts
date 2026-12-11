@@ -33,3 +33,4 @@ export const MAX_WAITING_JOBS = 50;
 export const MAX_URL_LENGTH = 2048;
 export const JOB_RETENTION_SECONDS = 3600;
 export const CLEANUP_INTERVAL_MS = 5 * 60 * 1000;
+export const CANCEL_CHANNEL = "cnvx:cancel";

@@ -1,5 +1,6 @@
 import { Queue } from "bullmq";
-import { JOB_RETENTION_SECONDS, QUEUE_NAME } from "./config";
+import { JOB_RETENTION_SECONDS, MAX_WAITING_JOBS, QUEUE_NAME } from "./config";
+import { AppError, MSG } from "./errors";
 import { redisConnection } from "./redis";
 import type { JobData, JobResult } from "./types";
 
@@ -20,4 +21,11 @@ export function getQueue(): Queue<JobData, JobResult> {
   });
   globalForQueue.__cnvxQueue = queue;
   return queue;
+}
+
+/** Refuse new work when too many jobs are already waiting. */
+export async function assertQueueCapacity(): Promise<void> {
+  if ((await getQueue().getWaitingCount()) >= MAX_WAITING_JOBS) {
+    throw new AppError(MSG.busy, 503, 60);
+  }
 }

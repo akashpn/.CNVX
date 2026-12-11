@@ -49,3 +49,15 @@ export function friendlyMessage(raw: unknown): string {
   }
   return MSG.generic;
 }
+
+// The worker stores failures on the job as "friendly: <text>" so the status
+// route can tell its own messages from BullMQ internals (stalled, lock lost...).
+const FRIENDLY_PREFIX = "friendly: ";
+
+export function toStoredFailure(raw: unknown): Error {
+  return new Error(FRIENDLY_PREFIX + friendlyMessage(raw));
+}
+
+export function readStoredFailure(reason: string | undefined): string {
+  return reason?.startsWith(FRIENDLY_PREFIX) ? reason.slice(FRIENDLY_PREFIX.length) : MSG.generic;
+}
