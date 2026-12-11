@@ -1,15 +1,47 @@
+import fs from "node:fs";
 import { Worker, type Job } from "bullmq";
-import { CLEANUP_INTERVAL_MS, config, QUEUE_NAME } from "../lib/config";
-import { cleanupOldFiles } from "../lib/files";
+import { Redis } from "ioredis";
+import { CANCEL_CHANNEL, CLEANUP_INTERVAL_MS, config, QUEUE_NAME } from "../lib/config";
+import { AppError, toStoredFailure } from "../lib/errors";
+import { cleanupOldFiles, jobDir } from "../lib/files";
 import { getRedis, redisConnection } from "../lib/redis";
 import { detectTools } from "../lib/tools";
-import type { JobData, JobResult } from "../lib/types";
+import type { ExtractJobData, JobData, JobResult } from "../lib/types";
+import { extract } from "./extract";
 
 const log = (msg: string) => console.log(`[worker] ${msg}`);
 
+// Running jobs by id, so a cancel message can abort the right process.
+const running = new Map<string, AbortController>();
+
 async function processJob(job: Job<JobData, JobResult>): Promise<JobResult> {
-  // Handlers arrive with build steps 3 (extract) and 4 (convert).
-  throw new Error(`no handler for "${job.data.type}" jobs yet`);
+  const data = job.data;
+  const controller = new AbortController();
+  running.set(data.jobId, controller);
+  try {
+    switch (data.type) {
+      case "extract":
+        return await extract(job as Job<ExtractJobData, JobResult>, controller.signal, log);
+      case "convert":
+        // arrives with build step 4
+        throw new Error("convert jobs are not available yet");
+    }
+  } catch (err) {
+    await fs.promises.rm(jobDir(data.jobId), { recursive: true, force: true });
+    if (controller.signal.aborted) throw toStoredFailure(new AppError("cancelled."));
+    // Raw tool output stays in the worker log; only friendly text is stored on the job.
+    log(`job ${data.jobId} error: ${err instanceof Error ? err.message.split("\n").slice(-3).join(" | ") : String(err)}`);
+    throw toStoredFailure(err);
+  } finally {
+    running.delete(data.jobId);
+  }
+}
+
+function listenForCancels(): Redis {
+  const subscriber = new Redis(redisConnection);
+  subscriber.on("message", (_channel, jobId) => running.get(jobId)?.abort());
+  void subscriber.subscribe(CANCEL_CHANNEL);
+  return subscriber;
 }
 
 async function requireRedis(): Promise<void> {
@@ -45,6 +77,7 @@ async function main(): Promise<void> {
   await sweep();
   const sweepTimer = setInterval(sweep, CLEANUP_INTERVAL_MS);
 
+  const subscriber = listenForCancels();
   const worker = new Worker<JobData, JobResult>(QUEUE_NAME, processJob, {
     connection: redisConnection,
     concurrency: config.workerConcurrency,
@@ -59,6 +92,7 @@ async function main(): Promise<void> {
     log(`${signal} received, shutting down`);
     clearInterval(sweepTimer);
     await worker.close();
+    subscriber.disconnect();
     getRedis().disconnect();
     process.exit(0);
   };
