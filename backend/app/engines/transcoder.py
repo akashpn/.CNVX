@@ -123,8 +123,9 @@ def _video_args(suffix: str, info: MediaInfo) -> list[str]:
     args = ["-map", "0:V:0", "-map", "0:a:0?"]
     args += ["-c:v", "copy" if copy_video else video_encoder]
     args += ["-c:a", "copy" if copy_audio else audio_encoder]
-    if not copy_video and video_encoder == "libx264":
-        # libx264 with yuv420p needs even dimensions.
+    if not copy_video:
+        # Widely playable pixel format (GIF input decodes to one VP9 rejects);
+        # it needs even dimensions.
         args += ["-pix_fmt", "yuv420p", "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2"]
     return args
 
