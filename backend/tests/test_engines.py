@@ -140,7 +140,7 @@ def test_office_to_pdf(tmp_path, name):
         ("a.mp3", "b.mp4"),  # audio to video
         ("a.png", "b.mp4"),  # image to video
         ("a.mp4", "b.png"),  # video to image
-        ("a.pdf", "b.docx"),  # PDF input
+        ("a.pdf", "b.mp3"),  # unrelated types
         ("a.docx", "b.mp3"),  # unrelated types
         ("a.exe", "b.pdf"),
     ],

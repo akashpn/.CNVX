@@ -4,7 +4,7 @@
 Self-hosted, zero-bloat media extraction (URLs) and local file conversion engine. Decouples HTTP ingestion from CPU-heavy `ffmpeg`/`yt-dlp` execution using async queues and live SSE telemetry.
 
 ## WHAT (Stack & Structure)
-- `backend/` — Python 3.12+, FastAPI, Pydantic v2, Taskiq/ARQ, `ffmpeg`/`ffprobe`/`yt-dlp`/`gallery-dl`/`Pillow`/Pandoc/LibreOffice
+- `backend/` — Python 3.12+, FastAPI, Pydantic v2, Taskiq/ARQ, `ffmpeg`/`ffprobe`/`yt-dlp`/`gallery-dl`/`Pillow`/`pypdfium2`/Pandoc/LibreOffice
 - `backend/app/engines/` — Standalone async CLI wrappers & preset profiles
 - `backend/app/workers/` — Redis-backed background job consumers
 - `backend/app/api/` — HTTP routes & SSE progress streams

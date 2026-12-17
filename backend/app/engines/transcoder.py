@@ -9,6 +9,12 @@ from app.engines.proc import TranscodeError, new_output, run
 
 # Keeps a crafted filename or playlist from making ffmpeg open a URL.
 _PROTOCOLS = ["-protocol_whitelist", "file,crypto,data"]
+# Only real media containers: a playlist disguised as a video could otherwise
+# make ffmpeg read other files on this machine.
+_FORMATS = [
+    "-format_whitelist",
+    "mov,matroska,avi,flv,asf,mpeg,mpegts,gif,mp3,wav,flac,ogg,aac,aiff",
+]
 
 # suffix -> (copyable video codecs, video encoder, copyable audio codecs, audio encoder)
 # None means "copy anything".
@@ -26,6 +32,9 @@ _AUDIO_TARGETS = {
     ".wav": ({"pcm_s16le"}, "pcm_s16le"),
     ".flac": ({"flac"}, "flac"),
     ".ogg": ({"vorbis", "opus"}, "libvorbis"),
+    ".opus": ({"opus"}, "libopus"),
+    ".aac": ({"aac"}, "aac"),
+    ".aiff": ({"pcm_s16be"}, "pcm_s16be"),
 }
 
 _GIF_FILTER = (
@@ -50,6 +59,7 @@ def _probe_args(src: Path) -> list[str]:
         "-v",
         "error",
         *_PROTOCOLS,
+        *_FORMATS,
         "-of",
         "json",
         "-show_entries",
@@ -107,6 +117,10 @@ def build_args(src: Path, dst: Path, info: MediaInfo) -> list[str]:
         "-progress",
         "pipe:1",
         *_PROTOCOLS,
+        *_FORMATS,
+        # Old MPEG files leave some timestamps out, which mkv refuses.
+        "-fflags",
+        "+genpts",
         "-i",
         f"file:{src}",
         *output,
