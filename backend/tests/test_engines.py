@@ -47,6 +47,15 @@ def test_video_to_every_target(tmp_path, clip, suffix, video, audio):
     assert (info.video_codec, info.audio_codec) == (video, audio)
 
 
+@pytest.mark.parametrize("suffix", [".mp4", ".webm", ".mkv", ".mov"])
+def test_gif_to_video(tmp_path, suffix):
+    src = tmp_path / "in.gif"
+    frames = [Image.new("RGB", (11, 9), c) for c in ("red", "blue")]
+    frames[0].save(src, save_all=True, append_images=frames[1:], duration=200)
+    dst = convert(src, tmp_path / f"out{suffix}")
+    assert asyncio.run(transcoder.probe(dst)).video_codec
+
+
 def test_audio_to_audio(tmp_path, clip):
     wav = convert(clip, tmp_path / "a.wav")
     dst = convert(wav, tmp_path / "a.mp3")

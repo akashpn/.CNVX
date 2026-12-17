@@ -15,6 +15,8 @@ def engine_for(src: Path, dst: Path) -> ModuleType:
     av_outputs = transcoder.VIDEO_OUTPUTS | transcoder.AUDIO_OUTPUTS
     if source in _VIDEO_INPUTS and target in av_outputs:
         return transcoder
+    if source == ".gif" and target in transcoder.VIDEO_OUTPUTS - {".gif"}:
+        return transcoder
     if source in _AUDIO_INPUTS and target in transcoder.AUDIO_OUTPUTS:
         return transcoder
     if source in images.INPUTS and target in images.OUTPUTS:
