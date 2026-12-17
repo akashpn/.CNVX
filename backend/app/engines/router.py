@@ -4,10 +4,23 @@ from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType
 
-from app.engines import documents, images, transcoder
+from app.engines import documents, images, pdf, transcoder
 
-_VIDEO_INPUTS = {".mp4", ".webm", ".mkv", ".mov", ".avi", ".m4v"}
-_AUDIO_INPUTS = {".mp3", ".m4a", ".wav", ".flac", ".ogg", ".opus", ".aac"}
+_VIDEO_INPUTS = set(
+    [".mp4", ".webm", ".mkv", ".mov", ".avi", ".m4v"]
+    + [".flv", ".wmv", ".mpg", ".mpeg", ".3gp", ".ts"]
+)
+_AUDIO_INPUTS = {
+    ".mp3",
+    ".m4a",
+    ".wav",
+    ".flac",
+    ".ogg",
+    ".opus",
+    ".aac",
+    ".aiff",
+    ".wma",
+}
 
 
 def engine_for(src: Path, dst: Path) -> ModuleType:
@@ -21,6 +34,8 @@ def engine_for(src: Path, dst: Path) -> ModuleType:
         return transcoder
     if source in images.INPUTS and target in images.OUTPUTS:
         return images
+    if source == ".pdf" and target in pdf.OUTPUTS:
+        return pdf
     if documents.supports(source, target):
         return documents
     raise ValueError(f"unsupported conversion: {source!r} to {target!r}")

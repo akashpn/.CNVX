@@ -5,11 +5,16 @@ requires-python = ">=3.12"
 dependencies = [
     "gallery-dl>=1.32.22",
     "pillow>=13.0.0",
+    "pillow-heif>=1.9.0",
+    "pypdfium2>=5.15.2",
     "yt-dlp[default]>=2026.12.12",
 ]
 
 [dependency-groups]
-dev = ["pytest", "ruff"]
+dev = [
+    "pytest",
+    "ruff",
+]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

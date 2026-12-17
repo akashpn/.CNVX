@@ -5,6 +5,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from PIL import Image, ImageOps, ImageSequence
+from pillow_heif import register_heif_opener
 
 from app.engines.proc import TranscodeError, new_output
 
@@ -19,8 +20,12 @@ _FORMATS = {
     ".tiff": "TIFF",
     ".avif": "AVIF",
 }
-INPUTS = set(_FORMATS)
-OUTPUTS = INPUTS | {".pdf"}
+register_heif_opener()  # iPhone photos
+
+# Read only: nobody needs more HEIC or ICO files made.
+_READ_ONLY = {".heic": "HEIF", ".heif": "HEIF", ".ico": "ICO"}
+INPUTS = {*_FORMATS, *_READ_ONLY}
+OUTPUTS = {*_FORMATS, ".pdf"}
 
 _MULTI_FRAME = {"PNG", "WEBP", "GIF", "TIFF", "AVIF", "PDF"}
 _OPAQUE = {"JPEG", "BMP", "PDF"}
@@ -39,7 +44,9 @@ def _prepare(frame: Image.Image, target: str) -> Image.Image:
 
 def _save(src: Path, dst: Path, target: str) -> None:
     # Only these decoders: Pillow can otherwise hand EPS files to Ghostscript.
-    with Image.open(src, formats=sorted(set(_FORMATS.values()))) as image:
+    with Image.open(
+        src, formats=sorted({*_FORMATS.values(), *_READ_ONLY.values()})
+    ) as image:
         count = getattr(image, "n_frames", 1)
         # MPO is a phone JPEG whose extra "frames" are not animation.
         if target not in _MULTI_FRAME or image.format == "MPO":
