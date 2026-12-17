@@ -1,0 +1,32 @@
+"""One entry point: pick the engine from the two file suffixes."""
+
+from collections.abc import Callable
+from pathlib import Path
+from types import ModuleType
+
+from app.engines import documents, images, transcoder
+
+_VIDEO_INPUTS = {".mp4", ".webm", ".mkv", ".mov", ".avi", ".m4v"}
+_AUDIO_INPUTS = {".mp3", ".m4a", ".wav", ".flac", ".ogg", ".opus", ".aac"}
+
+
+def engine_for(src: Path, dst: Path) -> ModuleType:
+    source, target = src.suffix.lower(), dst.suffix.lower()
+    av_outputs = transcoder.VIDEO_OUTPUTS | transcoder.AUDIO_OUTPUTS
+    if source in _VIDEO_INPUTS and target in av_outputs:
+        return transcoder
+    if source in _AUDIO_INPUTS and target in transcoder.AUDIO_OUTPUTS:
+        return transcoder
+    if source in images.INPUTS and target in images.OUTPUTS:
+        return images
+    if documents.supports(source, target):
+        return documents
+    raise ValueError(f"unsupported conversion: {source!r} to {target!r}")
+
+
+async def convert(
+    src: Path,
+    dst: Path,
+    on_progress: Callable[[float], None] | None = None,
+) -> None:
+    await engine_for(src, dst).convert(src, dst, on_progress)
