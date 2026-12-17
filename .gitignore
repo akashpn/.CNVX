@@ -1,0 +1,5 @@
+.env*
+CLAUDE.local.md
+tmp/
+.venv/
+__pycache__/
