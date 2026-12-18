@@ -36,3 +36,9 @@ Found a bug: converting .webp or .gif failed on Windows (EBUSY). Sharp kept the 
 Concepts: end-to-end vs unit tests, file handles and locking, why tests check the output file and not just the status.
 Why this way: every test opens the result (ffprobe, Sharp, pandoc), because "status: done" only proves the worker thought it worked.
 Question: what is the difference between a unit test and an end-to-end test, and why do we keep them in separate npm commands?
+
+## Health, limits and security
+Built: tests for the health route (answers 503 in under 2s when Redis is down, never hangs), capabilities, security headers, and the rate limiter against real Redis. A fake network checks the redirect guard: a public link that redirects to 169.254.169.254, a private hostname, or loops is refused hop by hop. Live check: request 11 in a minute got 429 with Retry-After.
+Concepts: SSRF through redirects, fixed-window rate limiting with a Redis counter that expires, why a health check must time out.
+Why this way: the redirect test fakes the network. Public test sites like httpbin refuse to redirect to private addresses, and a fake is repeatable and offline.
+Question: why does the rate limiter use the first address in x-forwarded-for, and what could go wrong if the server were not behind a trusted proxy?
