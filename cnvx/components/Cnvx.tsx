@@ -1,21 +1,32 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { asUrl, fetchCapabilities, fileCapabilities, fileOptions, linkCapabilities, probe, ttlText, type Capabilities, type ProbeResult } from "../lib/client";
+import {
+  ApiError, asUrl, cancelJob, fetchCapabilities, fileCapabilities, fileOptions, getStatus, linkCapabilities, probe,
+  startConvert, startExtract, ttlText, type Capabilities, type ProbeResult,
+} from "../lib/client";
+import type { StatusResponse } from "../lib/types";
+import { Done } from "./Done";
 import { DropOverlay } from "./DropOverlay";
 import { Fail } from "./Fail";
 import { Input } from "./Input";
 import { Logo } from "./Logo";
-import { Options, type Source } from "./Options";
+import { Options, type Choice, type Source } from "./Options";
+import { Progress } from "./Progress";
 
-type Stage = "idle" | "probing" | "options" | "error";
+type Stage = "idle" | "probing" | "options" | "uploading" | "processing" | "done" | "error";
+type Result = { name: string; size: number; url: string };
 
-const STATUS: Record<Stage, string> = {
-  idle: "",
+const STATUS: Partial<Record<Stage, string>> = {
   probing: "looking at the link",
   options: "ready, pick a format",
-  error: "something went wrong",
+  done: "done, your file is ready",
 };
+
+const POLL_FAST_MS = 700;
+const POLL_SLOW_MS = 2000;
+const SLOW_AFTER_MS = 60_000;
+const MAX_POLL_FAILS = 3;
 
 export function Cnvx() {
   const [caps, setCaps] = useState<Capabilities | null>(null);
@@ -26,10 +37,25 @@ export function Cnvx() {
   const [info, setInfo] = useState<ProbeResult | null>(null);
   const [message, setMessage] = useState("");
   const [dragging, setDragging] = useState(false);
+  const [jobId, setJobId] = useState<string | null>(null);
+  const [status, setStatus] = useState<StatusResponse | null>(null);
+  const [uploadPct, setUploadPct] = useState(0);
+  const [result, setResult] = useState<Result | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  // where a failure happened decides what "try again" returns to
+  const [failedAt, setFailedAt] = useState<"probe" | "job">("probe");
   const abort = useRef<AbortController | null>(null);
+
+  const busy = stage === "uploading" || stage === "processing";
 
   useEffect(() => {
     fetchCapabilities().then(setCaps, () => setProblem("can't reach the server. refresh to try again."));
+  }, []);
+
+  const fail = useCallback((m: string, at: "probe" | "job") => {
+    setMessage(m);
+    setFailedAt(at);
+    setStage("error");
   }, []);
 
   const reset = useCallback(() => {
@@ -38,7 +64,14 @@ export function Cnvx() {
     setSource(null);
     setInfo(null);
     setProblem("");
+    setConfirming(false);
   }, []);
+
+  const startOver = useCallback(() => {
+    reset();
+    setText("");
+    setResult(null);
+  }, [reset]);
 
   const startUrl = useCallback((url: string) => {
     abort.current?.abort();
@@ -48,28 +81,25 @@ export function Cnvx() {
     setProblem("");
     setSource({ kind: "url", url });
     setInfo(null);
+    setResult(null);
     setStage("probing");
     probe(url, ac.signal).then(
       (r) => { setInfo(r); setStage("options"); },
-      (e: unknown) => {
-        if (ac.signal.aborted) return;
-        setMessage(e instanceof Error ? e.message : "something went wrong. try again.");
-        setStage("error");
-      },
+      (e: unknown) => { if (!ac.signal.aborted) fail(e instanceof Error ? e.message : "something went wrong. try again.", "probe"); },
     );
-  }, []);
+  }, [fail]);
 
   const startFile = useCallback((file: File) => {
     abort.current?.abort();
-    const fail = (m: string) => { setMessage(m); setStage("error"); };
-    if (!caps) return fail("still starting up. try again in a moment.");
-    if (!fileOptions(caps, file.name)) return fail("we can't convert that type of file.");
-    if (file.size > caps.limits.maxUploadMb * 1024 * 1024) return fail(`that file is over ${caps.limits.maxUploadMb} mb.`);
+    setResult(null);
+    if (!caps) return fail("still starting up. try again in a moment.", "probe");
+    if (!fileOptions(caps, file.name)) return fail("we can't convert that type of file.", "probe");
+    if (file.size > caps.limits.maxUploadMb * 1024 * 1024) return fail(`that file is over ${caps.limits.maxUploadMb} mb.`, "probe");
     setProblem("");
     setSource({ kind: "file", file });
     setInfo(null);
     setStage("options");
-  }, [caps]);
+  }, [caps, fail]);
 
   const submitText = () => {
     const url = asUrl(text);
@@ -77,17 +107,90 @@ export function Cnvx() {
     else setProblem("that doesn't look like a link.");
   };
 
+  // queue the job: a link goes to /api/extract, a file is uploaded to /api/convert
+  const start = (choice: Choice) => {
+    if (!source) return;
+    abort.current?.abort();
+    const ac = new AbortController();
+    abort.current = ac;
+    setJobId(null); // never poll the previous job while the new one is being queued
+    setResult(null);
+    setStatus(null);
+    setUploadPct(0);
+    setConfirming(false);
+    const queued =
+      source.kind === "url" && choice.kind
+        ? (setStage("processing"), startExtract(source.url, choice.kind, choice.format, choice.quality, ac.signal))
+        : source.kind === "file"
+          ? (setStage("uploading"), startConvert(source.file, choice.format, setUploadPct, ac.signal))
+          : null;
+    queued?.then(
+      (id) => { setJobId(id); setStage("processing"); },
+      (e: unknown) => { if (!ac.signal.aborted) fail(e instanceof Error ? e.message : "something went wrong. try again.", "job"); },
+    );
+  };
+
+  // poll the job; one timer and one request in flight at a time, all cleaned up on stage change or unmount
+  useEffect(() => {
+    if (stage !== "processing" || !jobId) return;
+    const ac = new AbortController();
+    const began = Date.now();
+    let timer: number | undefined;
+    let misses = 0;
+    const tick = async () => {
+      try {
+        const s = await getStatus(jobId, ac.signal);
+        misses = 0;
+        if (s.status === "done" && s.downloadUrl) {
+          setResult({ name: s.name ?? "file", size: s.size ?? 0, url: s.downloadUrl });
+          setStage("done");
+          return;
+        }
+        if (s.status === "error") return fail(s.error ?? "something went wrong. try again.", "job");
+        setStatus(s);
+      } catch (e) {
+        if (ac.signal.aborted) return;
+        if (e instanceof ApiError && e.status === 404) return fail("this job expired. start again.", "job");
+        if (++misses >= MAX_POLL_FAILS) return fail("we lost the connection. check it and try again.", "job");
+      }
+      timer = window.setTimeout(tick, Date.now() - began > SLOW_AFTER_MS ? POLL_SLOW_MS : POLL_FAST_MS);
+    };
+    void tick();
+    return () => { ac.abort(); window.clearTimeout(timer); };
+  }, [stage, jobId, fail]);
+
+  const cancel = useCallback(() => {
+    abort.current?.abort();
+    if (stage === "processing" && jobId) void cancelJob(jobId);
+    setConfirming(false);
+    setJobId(null);
+    setStage(source ? "options" : "idle");
+  }, [stage, jobId, source]);
+
+  // the "press esc again" prompt goes away by itself
+  useEffect(() => {
+    if (!confirming) return;
+    const t = window.setTimeout(() => setConfirming(false), 3000);
+    return () => window.clearTimeout(t);
+  }, [confirming]);
+
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
+      if (busy) return; // a running job can't be swapped out
       const file = e.clipboardData?.files[0];
       if (file) { e.preventDefault(); startFile(file); return; }
       const url = asUrl(e.clipboardData?.getData("text") ?? "");
       if (url) { e.preventDefault(); startUrl(url); }
     };
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") reset(); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (busy) { if (confirming) cancel(); else setConfirming(true); return; }
+      if (stage === "done") startOver();
+      else reset();
+    };
 
     let depth = 0;
-    const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files");
+    const hasFiles = (e: DragEvent) => !busy && !!e.dataTransfer?.types.includes("Files");
     const onEnter = (e: DragEvent) => { if (hasFiles(e)) { depth++; setDragging(true); } };
     const onLeave = (e: DragEvent) => { if (hasFiles(e) && --depth <= 0) { depth = 0; setDragging(false); } };
     const onOver = (e: DragEvent) => { if (hasFiles(e)) e.preventDefault(); };
@@ -113,19 +216,24 @@ export function Cnvx() {
       window.removeEventListener("dragleave", onLeave);
       window.removeEventListener("dragover", onOver);
       window.removeEventListener("drop", onDrop);
-      abort.current?.abort();
     };
-  }, [startFile, startUrl, reset]);
+  }, [startFile, startUrl, reset, startOver, cancel, busy, confirming, stage]);
+
+  useEffect(() => () => abort.current?.abort(), []);
 
   const sourceKey = source ? (source.kind === "url" ? source.url : `${source.file.name}:${source.file.size}:${source.file.lastModified}`) : "";
+  const working = stage === "probing" || busy;
+  const sourceName = source ? (source.kind === "url" ? text : source.file.name) : "";
+  const shownStage = stage === "uploading" ? "uploading" : (status?.stage ?? "queued");
+  const shownPct = stage === "uploading" ? uploadPct : (status?.progress ?? null);
 
   return (
     <main className={`relative mx-auto flex min-h-dvh w-full max-w-130 flex-col px-6 pb-8 [container-type:inline-size] ${stage === "idle" ? "is-idle" : ""}`}>
-      <Logo busy={stage === "probing"} onClick={reset} />
-      <p className="sr-only" aria-live="polite">{STATUS[stage]}</p>
+      <Logo busy={working} flash={stage === "done" && result ? `.${result.name.split(".").pop()}` : undefined} onClick={() => { if (!busy) startOver(); }} />
+      <p className="sr-only" aria-live="polite">{STATUS[stage] ?? ""}</p>
       {dragging && <DropOverlay />}
 
-      <div key={stage} className={`rise ${stage === "idle" ? "mt-[calc(22dvh+96px)]" : "mt-20"}`}>
+      <div key={stage === "uploading" ? "processing" : stage} className={`rise ${stage === "idle" ? "mt-[calc(22dvh+96px)]" : "mt-20"}`}>
         {stage === "idle" && (
           <>
             <p className="mb-6 text-center text-sm text-g1">save media from any link, or convert any file.</p>
@@ -145,9 +253,13 @@ export function Cnvx() {
           </div>
         )}
 
-        {stage === "options" && caps && source && <Options key={sourceKey} caps={caps} source={source} info={info} onBack={reset} />}
+        {stage === "options" && caps && source && <Options key={sourceKey} caps={caps} source={source} info={info} onBack={reset} onStart={start} />}
 
-        {stage === "error" && <Fail message={message} onRetry={reset} />}
+        {busy && <Progress stage={shownStage} pct={shownPct} name={sourceName} confirming={confirming} onCancel={cancel} />}
+
+        {stage === "done" && result && <Done name={result.name} size={result.size} url={result.url} onNew={startOver} />}
+
+        {stage === "error" && <Fail message={message} onRetry={failedAt === "job" && source ? () => setStage("options") : reset} />}
       </div>
 
       <p className="mt-auto pt-12 text-xs text-g3">{caps ? `files are deleted after ${ttlText(caps.limits.fileTtlMin)}.` : "\u00a0"}</p>

@@ -1,17 +1,59 @@
 // Browser-side helpers. Only type imports from the server code, so nothing server-side is bundled.
 import type { Capabilities } from "./capabilities";
-import type { Category, ProbeResult } from "./types";
+import type { Category, ExtractKind, ProbeResult, StatusResponse } from "./types";
 
 export type { Capabilities, ProbeResult };
+
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
+const FALLBACK = "something went wrong. try again.";
+const errorText = (body: unknown) => {
+  const msg = (body as { error?: unknown } | null)?.error;
+  return typeof msg === "string" ? msg : FALLBACK;
+};
 
 async function getJson<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init);
   const body: unknown = await res.json().catch(() => null);
-  if (!res.ok) {
-    const msg = (body as { error?: unknown } | null)?.error;
-    throw new Error(typeof msg === "string" ? msg : "something went wrong. try again.");
-  }
+  if (!res.ok) throw new ApiError(errorText(body), res.status);
   return body as T;
+}
+
+const post = (url: string, body: unknown, signal?: AbortSignal) =>
+  getJson<{ jobId: string }>(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal });
+
+/** Queue a link job. Quality only applies to video. */
+export const startExtract = (url: string, kind: ExtractKind, format: string, quality: string, signal: AbortSignal) =>
+  post("/api/extract", { url, kind, format, ...(kind === "video" ? { quality } : {}) }, signal).then((r) => r.jobId);
+
+export const getStatus = (jobId: string, signal: AbortSignal) => getJson<StatusResponse>(`/api/status/${jobId}`, { signal, cache: "no-store" });
+
+export const cancelJob = (jobId: string) => fetch(`/api/status/${jobId}`, { method: "DELETE" }).catch(() => undefined); // best effort: the files expire anyway
+
+/** Upload a file to convert. XHR, not fetch, because only XHR reports real upload progress. */
+export function startConvert(file: File, format: string, onProgress: (pct: number) => void, signal: AbortSignal): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", "/api/convert");
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress((e.loaded / e.total) * 100);
+    xhr.onload = () => {
+      let body: unknown = null;
+      try { body = JSON.parse(xhr.responseText); } catch { /* not json */ }
+      const id = (body as { jobId?: unknown } | null)?.jobId;
+      if (xhr.status >= 200 && xhr.status < 300 && typeof id === "string") resolve(id);
+      else reject(new ApiError(errorText(body), xhr.status));
+    };
+    xhr.onerror = () => reject(new ApiError("the upload didn't finish. check your connection and try again.", 0));
+    signal.addEventListener("abort", () => { xhr.abort(); reject(new DOMException("aborted", "AbortError")); });
+    const form = new FormData();
+    form.set("format", format);
+    form.set("file", file);
+    xhr.send(form);
+  });
 }
 
 export const fetchCapabilities = () => getJson<Capabilities>("/api/capabilities");
