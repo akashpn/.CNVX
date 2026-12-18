@@ -90,3 +90,9 @@ Concepts: why upload progress needs XHR (fetch can't report it), an effect that 
 Bug caught live: after a finished job, starting a new one polled the OLD job id and showed the old result. Fix: clear the job id before queueing.
 Why this way: gallery-dl only lists addresses; we download them ourselves so the private-address guard still covers every fetch.
 Question: why is it safe that the file-link allowlist is by content type and not by the file name in the link?
+
+## UI slice 6c: settings and the full UI check
+Built: a settings panel (default video quality, video format, audio format) saved in localStorage; a whole-UI audit run in real Chrome at 375, 768 and 1440.
+Concepts: useSyncExternalStore (reading localStorage without a setState-in-effect and without a server/client mismatch), a fallback in memory when storage is blocked, automated tap-target and contrast checks.
+Checked: no overflow and no control under 44px in any state, greys at 4.78:1 or better, focus ring, one polite live region per screen, reduced motion stops the logo cycle, drag overlay and drop, settings survive a reload, no console errors.
+Question: why do saved settings only fill in defaults and never override what the user just picked?
