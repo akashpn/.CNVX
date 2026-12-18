@@ -56,3 +56,10 @@ Found a trap: soffice --version prints nothing and hung for 89 seconds on Window
 Concepts: shelling out to a heavy tool safely (private profile folder per job, one at a time), checking file type by its first bytes (zip "PK" for modern Office, an OLE header for the old binary formats).
 Why this way: pandoc cannot read slides or spreadsheets and drops layout. LibreOffice is the one free tool that renders Office files faithfully.
 Question: LibreOffice can run on one file at a time here. What would you change if 1,000 people used this at once?
+
+## HEIC photos, and a race in the status route
+Built: iPhone HEIC/HEIF photos now convert to jpg, png, webp and the rest. ffmpeg decodes them (including phone photos stored as a grid of 48 tiles, stitched to 3992x2992), then Sharp saves the result. The file type is decided by its first bytes, so a HEIC saved as .jpg still works. The picture size is checked before decoding, so a huge fake HEIC cannot use up memory.
+Found a bug through a flaky test: the status route loaded a job, then asked for its state a moment later. If the job failed in between, the user saw "something went wrong" instead of the real reason, and the page stops asking once it sees an error. It now re-reads the job. A unit test with a fake queue reproduces the race.
+Concepts: race conditions between two reads, flaky tests as signals, trusting file contents over file names.
+Why this way: ffmpeg was already installed and already reads HEIC, so no new dependency was needed. Sharp's prebuilt libvips has no HEVC decoder (patent-encumbered).
+Question: why is a test that passes 9 times out of 10 more dangerous than one that always fails?

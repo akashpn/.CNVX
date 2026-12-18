@@ -54,7 +54,12 @@ export async function getCapabilities(): Promise<Capabilities> {
 
   return {
     extract: { available: ytdlp, formats: extractFormats, qualities: QUALITIES },
-    convert: { formats: convert, extensions: EXTENSIONS, documentOutputs },
+    convert: {
+      formats: convert,
+      // sharp cannot read iPhone (heic) photos, ffmpeg does it for us
+      extensions: ffmpeg ? EXTENSIONS : { ...EXTENSIONS, image: EXTENSIONS.image.filter((e) => e !== "heic" && e !== "heif") },
+      documentOutputs,
+    },
     limits: { maxUploadMb: config.maxUploadMb, maxDurationMin: config.maxDurationMin, fileTtlMin: config.fileTtlMin },
   };
 }

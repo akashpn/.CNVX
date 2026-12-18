@@ -51,7 +51,37 @@ async function sniffDocument(file: string, ext: string): Promise<void> {
   if (!ok) throw new AppError(MSG.fileMismatch);
 }
 
+/** Brands that mark an HEIF file (iPhone photos are "heic"). */
+const HEIF_BRANDS = ["heic", "heix", "hevc", "hevx", "heim", "heis", "mif1", "msf1"];
+
+/** Width x height of an HEIC picture, read before decoding it. Photos are stored as a grid of tiles, so take the largest size listed. */
+async function heicPixels(file: string, signal: AbortSignal): Promise<number> {
+  const { stdout } = await run({
+    cmd: "ffprobe",
+    args: ["-protocol_whitelist", "file", "-v", "error", "-show_entries", "stream=width,height:stream_group=index,type:stream_group_components", "-of", "default=nw=1", file],
+    timeoutMs: 30_000,
+    signal,
+  });
+  const sizes = (key: string) => [...stdout.matchAll(new RegExp(`^${key}=(\\d+)$`, "gm"))].map((m) => Number(m[1]));
+  return Math.max(0, ...sizes("width")) * Math.max(0, ...sizes("height"));
+}
+
+/** True if the file's own header says HEIC, whatever its name says. */
+async function isHeicContent(file: string): Promise<boolean> {
+  const buf = await head(file, 12);
+  return buf.subarray(4, 8).toString("latin1") === "ftyp" && HEIF_BRANDS.includes(buf.subarray(8, 12).toString("latin1"));
+}
+
 async function sniffImage(file: string, ext: string, signal: AbortSignal): Promise<void> {
+  // Go by the content: a HEIC photo saved as .jpg is still HEIC, and a .heic that is not HEIC is refused.
+  const heic = await isHeicContent(file);
+  if ((ext === "heic" || ext === "heif") && !heic) throw new AppError(MSG.fileMismatch);
+  if (heic) {
+    const pixels = await heicPixels(file, signal).catch(() => 0);
+    if (pixels === 0) throw new AppError(MSG.fileMismatch); // ffprobe could not read a picture in it
+    if (pixels > MAX_PIXELS) throw new AppError("this image is too large to process.");
+    return;
+  }
   if (ext === "bmp") {
     // sharp cannot read bmp; ffprobe can
     const probe = await ffprobe(file, signal).catch(() => null);
@@ -114,7 +144,7 @@ async function ffmpegImage(input: string, output: string, signal: AbortSignal): 
 async function convertImage(d: ConvertJobData, dir: string, output: string, report: Report, signal: AbortSignal) {
   report({ pct: null, stage: "converting" });
   let source = d.inputPath;
-  if (extensionOf(source) === "bmp") {
+  if (extensionOf(source) === "bmp" || (await isHeicContent(source))) { // sharp cannot read these; ffmpeg can
     source = path.join(dir, "decoded.png");
     await ffmpegImage(d.inputPath, source, signal);
   }

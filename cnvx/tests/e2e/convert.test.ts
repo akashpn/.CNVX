@@ -46,7 +46,8 @@ describe("capabilities match what the machine can do", () => {
   it("offers pdf only if a pdf engine exists", () => {
     const hasPdf = caps.convert.formats.document!.includes("pdf");
     const hasWeasy = (() => { try { return !!execFileSync("weasyprint", ["--version"]); } catch { return false; } })();
-    expect(hasPdf).toBe(hasWeasy);
+    const hasLibreOffice = fs.existsSync(process.env.SOFFICE_PATH ?? "C:\\Program Files\\LibreOffice\\program\\soffice.exe");
+    expect(hasPdf).toBe(hasWeasy || hasLibreOffice);
   });
 });
 
@@ -121,7 +122,7 @@ describe("document -> every offered output", () => {
     expect(await sh("pandoc", [out, "-t", "plain"])).toContain("Hello world");
   });
   it("the matrix covers every output the server offers", () => {
-    expect([...caps.convert.formats.document!].sort()).toEqual(["docx", "epub", "html", "md", "txt"]);
+    expect([...caps.convert.formats.document!].sort()).toEqual(["docx", "epub", "html", "md", "pdf", "txt"]); // pdf comes from LibreOffice
   });
   it.each(["docx", "html", "txt", "epub", "odt", "rtf"])("accepts a .%s upload", async (ext) => {
     expect(text(await convert(`d.${ext}`, "txt"))).toContain("Hello");
