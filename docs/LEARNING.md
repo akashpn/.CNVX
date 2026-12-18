@@ -11,3 +11,9 @@ Built: ran the real worker against Redis. It checks yt-dlp, ffmpeg, ffprobe and 
 Concepts: queue vs worker (the web route only enqueues), TTL cleanup, failing loudly when Redis is down.
 Why this way: the worker pings Redis with a 5s timeout and exits, because with maxRetriesPerRequest: null a dead Redis would hang silently forever.
 Question: why do the API routes only enqueue and leave all the ffmpeg/yt-dlp work to the worker?
+
+## Extract pipeline
+Built: ran probe, extract (video, audio, thumbnail), status and download against a real public video. Outputs checked with ffprobe (h264+aac mp4, mp3, jpeg). Progress was read from yt-dlp output; cancel killed the download and removed its folder. Testing found a bug: "This video is unavailable" showed the generic error, fixed and pinned with tests.
+Concepts: polling a job's status, AbortController to cancel a child process, mapping tool errors to friendly text.
+Why this way: errors are matched against yt-dlp's wording with a regex list, so users never see raw tool output.
+Question: the status route returns progress: null while fetching, not 0. Why is that more honest for the UI?
