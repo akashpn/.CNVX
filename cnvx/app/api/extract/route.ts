@@ -11,8 +11,7 @@ import { validateUrl } from "../../../lib/validate";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// Images are not offered for video links. Links that are images come later.
-const KINDS: readonly ExtractKind[] = ["video", "audio"];
+const KINDS: readonly ExtractKind[] = ["video", "audio", "image"];
 
 export async function POST(request: Request): Promise<Response> {
   try {
@@ -21,7 +20,7 @@ export async function POST(request: Request): Promise<Response> {
     const url = await validateUrl(body.url);
 
     const kind = KINDS.find((k) => k === body.kind);
-    if (!kind) throw new AppError("pick video or audio.");
+    if (!kind) throw new AppError("pick video, audio or image.");
 
     const formats = EXTRACT_FORMATS[kind];
     const format = body.format === undefined ? formats[0] : formats.find((f) => f === body.format);
@@ -32,8 +31,16 @@ export async function POST(request: Request): Promise<Response> {
 
     // Refuse what the link does not have (video from an audio-only link) before downloading anything.
     // If the probe itself fails, queue anyway and let the worker report the real reason.
-    const info = await probeUrl(url).catch(() => null);
-    if (info && !info.kinds.includes(kind)) {
+    // Images are different: there is no worker-side fallback, so the link must be a picture (or have one).
+    // Our own plain-language errors ("we couldn't find media at that link") go straight to the user.
+    const info = await probeUrl(url).catch((e) => {
+      if (e instanceof AppError) throw e;
+      return null;
+    });
+    if (kind === "image" && !info?.kinds.includes("image")) {
+      throw new AppError(info ? "this link is a video, so there are no pictures to save. try video or audio." : "there's no image at that link.");
+    }
+    if (info && kind !== "image" && !info.kinds.includes(kind)) {
       throw new AppError(kind === "video" ? "this link has no video. try audio instead." : "this link has no audio.");
     }
 

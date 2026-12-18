@@ -31,6 +31,7 @@ export const MSG = {
 const TOOL_ERRORS: ReadonlyArray<readonly [RegExp, string]> = [
   [/private video|this video is private|private account|private post/, "this one is private. only the owner can access it."],
   [/sign in to confirm your age|age[- ]restricted|confirm your age/, "this video is age restricted and can't be fetched."],
+  [/http error 40[13]|unauthorized|forbidden/, "this site doesn't let us fetch that link."],
   [/sign in|log ?in|login required|cookies|authentication/, "this needs a login, so it can't be fetched."],
   [/not available in your country|geo[- ]?restrict|blocked it in your country|not made this video available/, "this isn't available in our region."],
   [/video (is )?unavailable|has been removed|no longer available|does not exist|been deleted|http error 404/, "this has been removed or doesn't exist."],

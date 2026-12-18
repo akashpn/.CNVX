@@ -104,6 +104,7 @@ railway.json
 - Status mapping: `completed` -> `done`, `failed` -> `error` (with friendly message from `lib/errors.ts`), `active/waiting/delayed` -> `processing` (waiting means `stage: "queued"`).
 
 ## Extract flow (yt-dlp)
+- A link offers only what it has. yt-dlp decides video and audio; a link that has video never offers images. If yt-dlp finds no media, the link may be a picture or a page with one: `lib/imagelink.ts` fetches it with the private-address protections of `lib/safefetch.ts` (every hop re-checked, size capped) and reads the page's og:image / twitter:image. Output jpg, png or webp via sharp. Plain file links are only treated as media if their content type says so (a .json or .pdf is refused).
 1. `POST /api/probe {url}`: validate URL, rate limit, run `yt-dlp -J --no-playlist --skip-download <url>` with a 20s timeout. Return `{ title, thumbnail, duration, uploader, hasVideo, hasAudio, source }`. This powers auto-detect, so the user never picks "video/audio/image" blindly: show title + thumbnail, then offer **video**, **audio**, **image** (thumbnail) buttons.
 2. `POST /api/extract {url, kind: "video"|"audio"|"image", quality, format}` enqueues.
 3. Worker commands (always `--no-playlist --newline --no-warnings`, output template `%(title).150B [%(id)s].%(ext)s`, `--restrict-filenames`, `--max-filesize`, `--match-filter "duration<=N"`):

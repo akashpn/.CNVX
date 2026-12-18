@@ -1,11 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Job } from "bullmq";
+import sharp from "sharp";
 import { config } from "../lib/config";
 import { AppError } from "../lib/errors";
-import { ensureJobDir, extensionOf } from "../lib/files";
+import { ensureJobDir, sanitizeFilename } from "../lib/files";
 import { ffmpegOutputArgs } from "../lib/formats";
-import type { ExtractJobData, ExtractKind, JobProgress, JobResult } from "../lib/types";
+import { findImage } from "../lib/imagelink";
+import type { ExtractJobData, JobProgress, JobResult } from "../lib/types";
 import { validateUrl } from "../lib/validate";
 import { ytdlpBaseArgs } from "../lib/ytdlp";
 import { ffprobe, runFfmpeg } from "./ffmpeg";
@@ -30,7 +32,7 @@ function kindArgs(data: ExtractJobData): string[] {
     case "audio":
       return ["-f", "ba/b", "-x", "--audio-format", format, "--audio-quality", "0"];
     case "image":
-      return ["--skip-download", "--write-thumbnail", "--convert-thumbnails", "jpg"];
+      throw new Error("pictures are fetched without yt-dlp"); // see extractImage
   }
 }
 
@@ -47,6 +49,7 @@ export async function extract(
   report({ pct: null, stage: "fetching" });
   // Checked again here: the job may have waited in the queue, and DNS can change meanwhile.
   await validateUrl(data.url);
+  if (data.kind === "image") return extractImage(data, dir, report);
 
   const args = [
     "--newline",
@@ -91,23 +94,43 @@ export async function extract(
     },
   });
 
-  let output = await findOutput(dir, resultFile, data.kind);
+  let output = await findOutput(dir, resultFile);
   if (data.kind === "video") output = await makeMp4Safe(path.resolve(dir, output), report, signal);
 
   report({ pct: null, stage: "finishing" });
   return describeFile(dir, output);
 }
 
-/**
- * The file yt-dlp produced. Downloads list it in the result file; thumbnail-only
- * runs skip that step, so the one converted jpg in the job folder is the output.
- */
-async function findOutput(dir: string, resultFile: string, kind: ExtractKind): Promise<string> {
-  if (kind === "image") {
-    const jpg = (await fs.promises.readdir(dir)).find((n) => extensionOf(n) === "jpg");
-    if (!jpg) throw new AppError("there's no image to extract from that link.");
-    return path.join(dir, jpg);
+const MAX_PIXELS = 100_000_000;
+
+/** A picture at a link (or the preview picture of a page): fetch it safely, check it is really an image, save it in the format asked for. */
+async function extractImage(data: ExtractJobData, dir: string, report: (p: JobProgress) => void): Promise<JobResult> {
+  report({ pct: null, stage: "downloading" });
+  const found = await findImage(data.url);
+
+  report({ pct: null, stage: "processing" });
+  const format = data.format && ["jpg", "png", "webp"].includes(data.format) ? data.format : "jpg";
+  let image;
+  try {
+    image = sharp(found.body, { limitInputPixels: MAX_PIXELS }).rotate(); // honour EXIF orientation
+    await image.metadata(); // fails here if the bytes are not an image sharp can read
+  } catch (err) {
+    if (/pixel limit/i.test((err as Error).message)) throw new AppError("this image is too large to process.");
+    throw new AppError("there's no image at that link.");
   }
+  if (format === "jpg") image = image.flatten({ background: "#ffffff" }); // no transparency in jpg
+  const name = sanitizeFilename(found.title ?? path.parse(found.url.pathname).name, "image");
+  const output = path.join(dir, `${name}.${format}`);
+  if (format === "jpg") await image.jpeg().toFile(output);
+  else if (format === "png") await image.png().toFile(output);
+  else await image.webp().toFile(output);
+
+  report({ pct: null, stage: "finishing" });
+  return describeFile(dir, output);
+}
+
+/** The file yt-dlp produced, as listed in its result file. */
+async function findOutput(dir: string, resultFile: string): Promise<string> {
   let listed: string;
   try {
     listed = await fs.promises.readFile(resultFile, "utf8");

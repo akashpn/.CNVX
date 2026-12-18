@@ -70,3 +70,10 @@ Concepts: WebAssembly (PDFium compiled so it runs inside Node with nothing to in
 Why this way: Windows has no PDF renderer installed, and the Docker box would need a different tool than my laptop. A WASM build behaves the same everywhere.
 Caught by a test: I first added a red/blue channel swap I thought PDFium needed. Solid red, green and blue test pages showed red coming out blue, so I removed it. Test with known colours, not a picture that merely looks fine.
 Question: why store the images in the zip uncompressed (level 0) instead of compressing them?
+
+## Pictures from links
+Built: a link can now give a picture: a direct image address, or a page with one (Wikipedia, Instagram, Pinterest and most sites publish a "preview image" in an og:image tag, used for link cards). A link that has video or audio never offers pictures. Output is jpg, png or webp.
+Concepts: og:image (Open Graph), SSRF again (every fetch and every redirect is checked, and the connection itself refuses private addresses), stopping a download at a size limit, deciding by content type and not by file name.
+Found along the way: yt-dlp calls every plain file link "a direct video", even a .png, .json or .pdf, so a JSON file was offered as "video and audio". The link's real content type now decides.
+Honest limits: sites that block automated visitors (Reddit, Unsplash) give a plain "can't fetch" message. Instagram posts often need a login, so we get the small public preview or nothing.
+Question: why must the checks happen again on the redirect and on the og:image address, and not only on the first link?

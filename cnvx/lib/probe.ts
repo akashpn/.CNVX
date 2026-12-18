@@ -1,7 +1,8 @@
 import { config, PROBE_TIMEOUT_MS } from "./config";
-import { AppError } from "./errors";
+import { AppError, friendlyMessage, MSG } from "./errors";
 import { run } from "../worker/run";
 import type { ExtractKind, ProbeResult } from "./types";
+import { contentTypeOf, findImage, isMediaType } from "./imagelink";
 import { ytdlpBaseArgs } from "./ytdlp";
 
 interface RawFormat {
@@ -12,6 +13,8 @@ interface RawFormat {
 }
 
 interface RawInfo {
+  /** yt-dlp sets this when the link is a plain file and not a page on a known site. */
+  direct?: boolean;
   _type?: string;
   title?: string;
   thumbnail?: string;
@@ -28,8 +31,59 @@ interface RawInfo {
 
 const has = (codec: string | null | undefined) => codec !== undefined && codec !== null && codec !== "none";
 
-/** Ask yt-dlp what is at a (already validated) URL. Metadata only, nothing is downloaded. */
+/**
+ * What is at a (already validated) link? Video and audio are asked of yt-dlp. If there
+ * is none, the link may be a picture, or a page with one (Instagram, Reddit, a plain
+ * .jpg). Metadata only, nothing big is downloaded. A link that has video never offers images.
+ */
 export async function probeUrl(url: URL): Promise<ProbeResult> {
+  let mediaError: unknown;
+  let media: { result: ProbeResult; direct: boolean } | undefined;
+  try {
+    media = await probeMedia(url);
+  } catch (err) {
+    mediaError = err;
+  }
+  // yt-dlp calls every plain file link "a direct video", even a .png, so for those the
+  // link's real content type decides. Pages that merely contain a video are not checked: video wins.
+  const mayBePicture = !media || !(media.result.hasVideo || media.result.hasAudio) || media.direct;
+  if (media && !mayBePicture) return media.result;
+  try {
+    const img = await findImage(url.href, false);
+    return {
+      title: img.title ?? fileNameOf(img.url) ?? url.hostname,
+      thumbnail: img.url.href,
+      duration: null,
+      uploader: null,
+      hasVideo: false,
+      hasAudio: false,
+      kinds: ["image"],
+      source: url.hostname,
+    };
+  } catch (imageError) {
+    if (media && (media.result.hasVideo || media.result.hasAudio)) {
+      // A plain file link: yt-dlp assumes every one is a video, even a .pdf or .json. Trust it only if the server says it is media.
+      if (media.direct) {
+        const type = await contentTypeOf(url.href).catch(() => "");
+        if (type && !isMediaType(type)) throw new AppError("we couldn't find media at that link.");
+      }
+      return media.result;
+    }
+    // nothing there either. yt-dlp's reason, if it is a useful one; else why the page could not be read
+    if (mediaError && friendlyMessage(mediaError) !== MSG.generic) throw mediaError;
+    throw imageError instanceof AppError ? imageError : new AppError("we couldn't find media at that link.");
+  }
+}
+
+function fileNameOf(url: URL): string | null {
+  try {
+    return decodeURIComponent(url.pathname.split("/").pop() ?? "") || null;
+  } catch {
+    return null; // a name that is not valid percent-encoding
+  }
+}
+
+async function probeMedia(url: URL): Promise<{ result: ProbeResult; direct: boolean }> {
   const { stdout } = await run({
     cmd: "yt-dlp",
     args: ["-J", "--skip-download", ...ytdlpBaseArgs(), "--", url.href],
@@ -59,13 +113,16 @@ export async function probeUrl(url: URL): Promise<ProbeResult> {
   const kinds: ExtractKind[] = [...(hasVideo ? ["video" as const] : []), ...(hasAudio ? ["audio" as const] : [])];
 
   return {
-    title: info.title ?? url.hostname,
-    thumbnail: info.thumbnail ?? null,
-    duration: info.duration ?? null,
-    uploader: info.uploader ?? info.channel ?? null,
-    hasVideo,
-    hasAudio,
-    kinds,
-    source: info.extractor_key ?? url.hostname,
+    direct: info.direct === true,
+    result: {
+      title: info.title ?? url.hostname,
+      thumbnail: info.thumbnail ?? null,
+      duration: info.duration ?? null,
+      uploader: info.uploader ?? info.channel ?? null,
+      hasVideo,
+      hasAudio,
+      kinds,
+      source: info.extractor_key ?? url.hostname,
+    },
   };
 }
