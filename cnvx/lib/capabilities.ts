@@ -1,5 +1,5 @@
 import { config } from "./config";
-import { EXTRACT_FORMATS, FFMPEG_REQUIRES, LIBREOFFICE_PDF_INPUTS, OFFICE_ONLY, QUALITIES } from "./formats";
+import { EXTRACT_FORMATS, FFMPEG_REQUIRES, LIBREOFFICE_PDF_INPUTS, OFFICE_ONLY, PDF_IMAGE_FORMATS, QUALITIES } from "./formats";
 import { detectEncoders, detectTools } from "./tools";
 import type { Category, ExtractKind } from "./types";
 import { EXTENSIONS, OUTPUT_FORMATS } from "./validate";
@@ -28,6 +28,10 @@ export async function getCapabilities(): Promise<Capabilities> {
   // Per document type. Slides and sheets (and old .doc) can only be read by LibreOffice, so they can only become PDF.
   const documentOutputs: Record<string, readonly string[]> = {};
   for (const ext of EXTENSIONS.document) {
+    if (ext === "pdf") {
+      documentOutputs[ext] = PDF_IMAGE_FORMATS; // rendered in-process, needs nothing installed
+      continue;
+    }
     if ((OFFICE_ONLY as readonly string[]).includes(ext)) {
       documentOutputs[ext] = libreoffice ? ["pdf"] : [];
       continue;

@@ -63,3 +63,10 @@ Found a bug through a flaky test: the status route loaded a job, then asked for 
 Concepts: race conditions between two reads, flaky tests as signals, trusting file contents over file names.
 Why this way: ffmpeg was already installed and already reads HEIC, so no new dependency was needed. Sharp's prebuilt libvips has no HEVC decoder (patent-encumbered).
 Question: why is a test that passes 9 times out of 10 more dangerous than one that always fails?
+
+## PDF to images
+Built: a PDF can now become jpg, png or webp. One page gives one image; several pages give a zip with a picture per page, numbered in order. Up to 50 pages. Password-protected and damaged PDFs get clear messages.
+Concepts: WebAssembly (PDFium compiled so it runs inside Node with nothing to install, and sandboxed), zipping with fflate, raw pixel buffers (width x height x 4 channels).
+Why this way: Windows has no PDF renderer installed, and the Docker box would need a different tool than my laptop. A WASM build behaves the same everywhere.
+Caught by a test: I first added a red/blue channel swap I thought PDFium needed. Solid red, green and blue test pages showed red coming out blue, so I removed it. Test with known colours, not a picture that merely looks fine.
+Question: why store the images in the zip uncompressed (level 0) instead of compressing them?

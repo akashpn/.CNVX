@@ -35,6 +35,7 @@ const MIME: Record<string, string> = {
   html: "text/html; charset=utf-8",
   epub: "application/epub+zip",
   md: "text/markdown; charset=utf-8",
+  zip: "application/zip",
 };
 
 export function mimeForExtension(ext: string): string {
@@ -108,6 +109,10 @@ const PANDOC_WRITER: Record<string, string> = {
 
 // The docx and epub writers read pandoc's own data files, which --sandbox blocks.
 const NEEDS_DATA_FILES = new Set(["docx", "epub"]);
+
+/** A PDF can become pictures. One page gives one image, several pages give a zip. */
+export const PDF_IMAGE_FORMATS = ["jpg", "png", "webp"] as const;
+export const MAX_PDF_PAGES = 50;
 
 /** Office files only LibreOffice can read. They can become PDF and nothing else. */
 export const OFFICE_ONLY = ["doc", "ppt", "pptx", "odp", "xls", "xlsx", "ods"] as const;

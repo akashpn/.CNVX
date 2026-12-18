@@ -122,6 +122,7 @@ railway.json
   - Sensible defaults: mp4 = libx264 crf 23 + aac, `-movflags +faststart`, `-pix_fmt yuv420p`. webm = libvpx-vp9 + opus. gif = palettegen/paletteuse, 12fps, 480px wide max.
 - Audio to: mp3, aac, wav, flac, ogg, m4a, opus. mp3 `-q:a 2`.
 - Image to: jpg, png, webp, avif, gif, tiff, bmp via Sharp. Honor EXIF rotation (`.rotate()`). Flatten transparency to white when going to jpg. Quality param maps to Sharp `quality`.
+- PDF to images (jpg, png, webp): rendered in-process with PDFium compiled to WebAssembly (`@hyzyla/pdfium`, nothing to install). One page gives one image, several pages give one zip (`fflate`). Up to 50 pages, long side about 2000px. Password-protected PDFs are refused with a clear message.
 - Office to PDF (doc, docx, odt, rtf, txt, ppt, pptx, odp, xls, xlsx, ods) via headless LibreOffice (`soffice --convert-to pdf`), one at a time, private profile per job. Slides, sheets and old .doc can only become PDF. The Docker image must install LibreOffice (writer, impress, calc). Locally the Windows path is found automatically; set SOFFICE_PATH to override.
 - Document to: pdf, docx, txt, html, epub, md via Pandoc. Inputs: docx, md, html, txt, epub, odt, rtf. PDF output needs an engine: use `--pdf-engine=weasyprint` in Docker. On machines without an engine, `capabilities` must hide pdf output instead of failing.
 - Output name: `<original-basename>.<newext>`.
