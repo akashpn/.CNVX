@@ -5,6 +5,8 @@ import path from "node:path";
 
 export const BASE = process.env.CNVX_URL ?? "http://localhost:3000";
 
+// Responses are parsed JSON of many shapes; tests read fields off it directly.
+/* eslint-disable @typescript-eslint/no-explicit-any */
 export async function api(pathname: string, init?: RequestInit): Promise<{ status: number; json: any; res: Response }> {
   const res = await fetch(BASE + pathname, init);
   const text = await res.clone().text();
@@ -13,6 +15,7 @@ export async function api(pathname: string, init?: RequestInit): Promise<{ statu
   return { status: res.status, json, res };
 }
 
+/* eslint-enable @typescript-eslint/no-explicit-any */
 export const postJson = (p: string, body: unknown) =>
   api(p, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 

@@ -29,3 +29,10 @@ Built: tests for worker/run.ts, the one function that starts ffmpeg, yt-dlp and 
 Concepts: spawn with an argument array vs exec with a string, killing a whole process tree, AbortController.
 Why this way: spawn(cmd, args[]) means "; rm -rf" in a file name is just text. A shell would run it as a command.
 Question: why must a cancel kill the whole process tree, not just the first process?
+
+## Convert end-to-end tests
+Built: 78 tests that upload real files to the running server. Video to all 13 outputs, audio to 7, images to 7, documents to 5, plus every accepted input type, EXIF rotation, transparent png to jpg, disguised and broken files, size limit, path traversal, and real progress. Run with npm run test:e2e (needs the web server, worker and Redis).
+Found a bug: converting .webp or .gif failed on Windows (EBUSY). Sharp kept the input file open, so deleting it failed. sharp.cache(false) fixes it. Linux allows this, so it would not have shown up on Railway.
+Concepts: end-to-end vs unit tests, file handles and locking, why tests check the output file and not just the status.
+Why this way: every test opens the result (ffprobe, Sharp, pandoc), because "status: done" only proves the worker thought it worked.
+Question: what is the difference between a unit test and an end-to-end test, and why do we keep them in separate npm commands?
