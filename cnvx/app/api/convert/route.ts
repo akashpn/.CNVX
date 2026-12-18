@@ -110,9 +110,10 @@ export async function POST(request: Request): Promise<Response> {
     const format = fields.format;
     // only formats this machine can really produce (see /api/capabilities)
     const caps = (await getCapabilities()).convert;
-    const offered = upload.category === "document" ? (caps.documentOutputs[extensionOf(upload.originalName)] ?? []) : caps.formats[upload.category];
+    const isGif = upload.category === "image" && extensionOf(upload.originalName) === "gif";
+    const offered = upload.category === "document" ? (caps.documentOutputs[extensionOf(upload.originalName)] ?? []) : isGif ? [...caps.formats.image, ...caps.gifToVideo] : caps.formats[upload.category];
     // a pdf can become jpg, which is not a "document" format, so documents are judged by their own list
-    const known = typeof format === "string" && (upload.category === "document" || isAllowedOutput(upload.category, format));
+    const known = typeof format === "string" && (upload.category === "document" || isAllowedOutput(upload.category, format) || (isGif && caps.gifToVideo.includes(format)));
     if (!known || !offered.includes(format)) {
       throw new AppError("that format isn't available for this file.");
     }

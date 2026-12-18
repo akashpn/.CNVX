@@ -1,5 +1,5 @@
 import { config } from "./config";
-import { EXTRACT_FORMATS, FFMPEG_REQUIRES, LIBREOFFICE_PDF_INPUTS, OFFICE_ONLY, PDF_IMAGE_FORMATS, QUALITIES } from "./formats";
+import { EXTRACT_FORMATS, GIF_VIDEO_OUTPUTS, FFMPEG_REQUIRES, LIBREOFFICE_PDF_INPUTS, OFFICE_ONLY, PDF_IMAGE_FORMATS, QUALITIES } from "./formats";
 import { detectEncoders, detectTools } from "./tools";
 import type { Category, ExtractKind } from "./types";
 import { EXTENSIONS, OUTPUT_FORMATS } from "./validate";
@@ -11,6 +11,8 @@ export interface Capabilities {
     extensions: Record<Category, readonly string[]>;
     /** For each document type, the outputs it can become on this machine. The UI shows these after a file is picked. */
     documentOutputs: Record<string, readonly string[]>;
+    /** Video formats a gif can become. */
+    gifToVideo: readonly string[];
   };
   limits: { maxUploadMb: number; maxDurationMin: number; fileTtlMin: number };
 }
@@ -65,6 +67,7 @@ export async function getCapabilities(): Promise<Capabilities> {
       // sharp cannot read iPhone (heic) photos, ffmpeg does it for us
       extensions: ffmpeg ? EXTENSIONS : { ...EXTENSIONS, image: EXTENSIONS.image.filter((e) => e !== "heic" && e !== "heif") },
       documentOutputs,
+      gifToVideo: GIF_VIDEO_OUTPUTS.filter(ffmpegOk),
     },
     limits: { maxUploadMb: config.maxUploadMb, maxDurationMin: config.maxDurationMin, fileTtlMin: config.fileTtlMin },
   };

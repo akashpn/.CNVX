@@ -87,7 +87,7 @@ export function fileOptions(caps: Capabilities, name: string): { category: Categ
   const category = (Object.keys(caps.convert.extensions) as Category[]).find((c) => caps.convert.extensions[c].includes(ext));
   if (!category) return null;
   const own = SAME[ext] ?? ext;
-  const all = category === "document" ? (caps.convert.documentOutputs[ext] ?? []) : caps.convert.formats[category];
+  const all = category === "document" ? (caps.convert.documentOutputs[ext] ?? []) : ext === "gif" ? [...caps.convert.formats.image, ...caps.convert.gifToVideo] : caps.convert.formats[category];
   return { category, ext, outputs: all.filter((f) => f !== own) };
 }
 

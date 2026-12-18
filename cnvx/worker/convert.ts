@@ -6,7 +6,7 @@ import sharp from "sharp";
 import { AppError, MSG } from "../lib/errors";
 import { findSoffice } from "../lib/tools";
 import { ensureJobDir, extensionOf, isInside, jobDir, sanitizeFilename } from "../lib/files";
-import { copyArgs, ffmpegOutputArgs, isAudioFormat, LIBREOFFICE_PDF_INPUTS, OFFICE_ONLY, PDF_IMAGE_FORMATS, pandocArgs } from "../lib/formats";
+import { copyArgs, ffmpegOutputArgs, GIF_VIDEO_OUTPUTS, isAudioFormat, LIBREOFFICE_PDF_INPUTS, OFFICE_ONLY, PDF_IMAGE_FORMATS, pandocArgs } from "../lib/formats";
 import type { Category, ConvertJobData, JobProgress, JobResult } from "../lib/types";
 import { assertDuration, ffprobe, runFfmpeg, type Probe } from "./ffmpeg";
 import { officeToPdf } from "./office";
@@ -151,6 +151,12 @@ async function ffmpegImage(input: string, output: string, signal: AbortSignal): 
 
 async function convertImage(d: ConvertJobData, dir: string, output: string, report: Report, signal: AbortSignal) {
   report({ pct: null, stage: "converting" });
+  if ((GIF_VIDEO_OUTPUTS as readonly string[]).includes(d.format)) {
+    // a gif becoming a video: ffmpeg reads every frame, sharp would only see the first
+    const probe = await ffprobe(d.inputPath, signal);
+    await runFfmpeg({ input: d.inputPath, outputArgs: ffmpegOutputArgs(d.format), output, duration: probe.duration, report, signal });
+    return;
+  }
   let source = d.inputPath;
   if (extensionOf(source) === "bmp" || (await isHeicContent(source))) { // sharp cannot read these; ffmpeg can
     source = path.join(dir, "decoded.png");

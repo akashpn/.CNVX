@@ -234,7 +234,7 @@ export function Cnvx() {
   return (
     <main className={`relative mx-auto flex min-h-dvh w-full max-w-130 flex-col px-6 pb-8 [container-type:inline-size] ${stage === "idle" ? "is-idle" : ""}`}>
       <Settings caps={caps} prefs={prefs} onChange={setPrefs} open={settingsOpen} onToggle={() => setSettingsOpen((o) => !o)} />
-      <Logo busy={working} flash={stage === "done" && result ? `.${result.name.split(".").pop()}` : undefined} onClick={() => { if (!busy) startOver(); }} />
+      <Logo busy={working} idle={stage === "idle"} flash={stage === "done" && result ? `.${result.name.split(".").pop()}` : undefined} onClick={() => { if (!busy) startOver(); }} />
       <p className="sr-only" aria-live="polite">{STATUS[stage] ?? ""}</p>
       {dragging && <DropOverlay />}
 
