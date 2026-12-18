@@ -33,7 +33,7 @@ const TOOL_ERRORS: ReadonlyArray<readonly [RegExp, string]> = [
   [/sign in to confirm your age|age[- ]restricted|confirm your age/, "this video is age restricted and can't be fetched."],
   [/sign in|log ?in|login required|cookies|authentication/, "this needs a login, so it can't be fetched."],
   [/not available in your country|geo[- ]?restrict|blocked it in your country|not made this video available/, "this isn't available in our region."],
-  [/video unavailable|has been removed|no longer available|does not exist|been deleted|http error 404/, "this has been removed or doesn't exist."],
+  [/video (is )?unavailable|has been removed|no longer available|does not exist|been deleted|http error 404/, "this has been removed or doesn't exist."],
   [/unsupported url|no suitable extractor|unable to extract|no video formats found|no video could be found/, "we couldn't find media at that link."],
   [/http error 429|too many requests|rate[- ]limit/, "the site is limiting requests right now. try again in a few minutes."],
   [/does not pass filter|longer than/, "this is longer than we allow."],
