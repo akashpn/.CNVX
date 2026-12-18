@@ -77,3 +77,9 @@ Concepts: og:image (Open Graph), SSRF again (every fetch and every redirect is c
 Found along the way: yt-dlp calls every plain file link "a direct video", even a .png, .json or .pdf, so a JSON file was offered as "video and audio". The link's real content type now decides.
 Honest limits: sites that block automated visitors (Reddit, Unsplash) give a plain "can't fetch" message. Instagram posts often need a login, so we get the small public preview or nothing.
 Question: why must the checks happen again on the redirect and on the og:image address, and not only on the first link?
+
+## UI slice 6a: shell, idle, probing, options
+Built: the page. A logo that types through real extensions then locks on .cnvx, an idle screen, paste/drop anywhere, link probing, and an options screen that reads what this machine can do from /api/capabilities.
+Concepts: a client component holding a small stage machine, window event listeners cleaned up in an effect, container query units (cqw) so the logo can move with transform only.
+Why this way: the capability line and format chips come from the server, not a hard-coded list, so a missing tool hides its formats and a new backend format shows up with no UI change.
+Question: why is the thumbnail a plain img with no-referrer and not next/image?
