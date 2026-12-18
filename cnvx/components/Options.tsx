@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { ExtractKind } from "../lib/types";
 import { fileOptions, formatDuration, formatSize, type Capabilities, type ProbeResult } from "../lib/client";
 
 export type Source = { kind: "url"; url: string } | { kind: "file"; file: File };
-type Kind = "video" | "audio" | "image";
-const KEYS: Record<string, Kind> = { v: "video", a: "audio", i: "image" };
+type Kind = ExtractKind;
+const KEYS: Record<string, Kind> = { v: "video", a: "audio", i: "image", g: "gif", f: "file" };
 
 function Chips({ label, items, value, onPick, hint }: {
   label: string;
@@ -35,11 +36,18 @@ function Chips({ label, items, value, onPick, hint }: {
   );
 }
 
-export function Options({ caps, source, info, onBack }: {
+export interface Choice {
+  kind: Kind | null; // null for a file to convert
+  format: string;
+  quality: string;
+}
+
+export function Options({ caps, source, info, onBack, onStart }: {
   caps: Capabilities;
   source: Source;
   info: ProbeResult | null;
   onBack: () => void;
+  onStart: (c: Choice) => void;
 }) {
   const kinds = (info?.kinds ?? []).filter((k) => (caps.extract.formats[k]?.length ?? 0) > 0);
   const file = source.kind === "file" ? fileOptions(caps, source.file.name) : null;
@@ -54,12 +62,19 @@ export function Options({ caps, source, info, onBack }: {
     setFormat(caps.extract.formats[k][0] ?? "");
   };
 
+  const canStart = format !== "" && (source.kind === "url" || (file?.outputs.length ?? 0) > 0);
+  const start = () => canStart && onStart({ kind: source.kind === "url" ? kind : null, format, quality });
+
   useEffect(() => {
-    if (source.kind !== "url") return;
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (t && (t.closest("input, textarea, select, [contenteditable]") || t.closest("[data-settings]"))) return;
+      if (t instanceof Element && (t.closest("input, textarea, select, [contenteditable]") || t.closest("[data-settings]"))) return;
+      if (e.key === "Enter") {
+        if (!(t instanceof Element && t.closest("button, a"))) start(); // on a focused button, Enter just presses that button
+        return;
+      }
+      if (source.kind !== "url") return;
       const k = KEYS[e.key.toLowerCase()];
       if (k && kinds.includes(k)) {
         setKind(k);
@@ -81,7 +96,9 @@ export function Options({ caps, source, info, onBack }: {
           )}
           <div className="min-w-0">
             <p className="line-clamp-2 text-sm">{info.title}</p>
-            <p className="mt-1 text-xs text-g2">{[info.uploader, info.duration ? formatDuration(info.duration) : null].filter(Boolean).join(" · ")}</p>
+            <p className="mt-1 text-xs text-g2">
+              {[info.uploader, info.duration ? formatDuration(info.duration) : null, info.count && info.count > 1 ? `${info.count} pictures, saved as a zip` : null].filter(Boolean).join(" · ")}
+            </p>
           </div>
         </div>
       ) : source.kind === "file" ? (
@@ -94,7 +111,7 @@ export function Options({ caps, source, info, onBack }: {
       {source.kind === "url" ? (
         <>
           <Chips label="get" items={kinds} value={kind} onPick={(k) => pickKind(k as Kind)} hint={(k) => Object.keys(KEYS).find((x) => KEYS[x] === k)} />
-          <Chips label="format" items={caps.extract.formats[kind]} value={format} onPick={setFormat} />
+          {caps.extract.formats[kind].length > 1 && <Chips label="format" items={caps.extract.formats[kind]} value={format} onPick={setFormat} />}
           {kind === "video" && <Chips label="quality" items={caps.extract.qualities} value={quality} onPick={setQuality} />}
         </>
       ) : file && file.outputs.length > 0 ? (
@@ -103,7 +120,13 @@ export function Options({ caps, source, info, onBack }: {
         <p className="mt-6 text-sm text-g1">nothing to convert this file to on this server.</p>
       )}
 
-      <button type="button" onClick={onBack} className="mt-8 h-11 text-xs text-g2 hover:text-fg">
+      {canStart && (
+        <button type="button" onClick={start} className="mt-8 flex h-11 w-full items-center justify-center bg-fg px-4 text-sm font-medium text-bg">
+          {source.kind === "file" ? `convert to ${format}` : format === "original" || format === kind ? `save ${kind}` : `save ${kind} as ${format}`}
+          <kbd className="ml-3 font-[inherit] text-xs opacity-60 pointer-coarse:hidden">enter</kbd>
+        </button>
+      )}
+      <button type="button" onClick={onBack} className={`${canStart ? "mt-2" : "mt-8"} h-11 text-xs text-g2 hover:text-fg`}>
         back <kbd className="ml-1 font-[inherit] text-g3 pointer-coarse:hidden">esc</kbd>
       </button>
     </div>

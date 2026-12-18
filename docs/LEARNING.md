@@ -83,3 +83,10 @@ Built: the page. A logo that types through real extensions then locks on .cnvx, 
 Concepts: a client component holding a small stage machine, window event listeners cleaned up in an effect, container query units (cqw) so the logo can move with transform only.
 Why this way: the capability line and format chips come from the server, not a hard-coded list, so a missing tool hides its formats and a new backend format shows up with no UI change.
 Question: why is the thumbnail a plain img with no-referrer and not next/image?
+
+## UI slice 6b: start, progress, done, error, cancel (plus backend gaps)
+Built: the start button, a real upload bar (XHR), polling the job with cleanup, cancel (DELETE), a done screen with download, errors with "try again". Backend: gif from clips, mkv/webm, plain file links, multi-picture posts as a zip (gallery-dl lists, we download), image to pdf, svg in, animated gif/webp kept, stream-copy, rtf.
+Concepts: why upload progress needs XHR (fetch can't report it), an effect that owns one timer and one AbortController and cleans both, copying streams (-c copy) vs re-encoding.
+Bug caught live: after a finished job, starting a new one polled the OLD job id and showed the old result. Fix: clear the job id before queueing.
+Why this way: gallery-dl only lists addresses; we download them ourselves so the private-address guard still covers every fetch.
+Question: why is it safe that the file-link allowlist is by content type and not by the file name in the link?
