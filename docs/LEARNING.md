@@ -17,3 +17,9 @@ Built: ran probe, extract (video, audio, thumbnail), status and download against
 Concepts: polling a job's status, AbortController to cancel a child process, mapping tool errors to friendly text.
 Why this way: errors are matched against yt-dlp's wording with a regex list, so users never see raw tool output.
 Question: the status route returns progress: null while fetching, not 0. Why is that more honest for the UI?
+
+## Convert pipeline
+Built: uploaded a video, audio, image and document and converted them to 27 format pairs with curl; opened every output with ffprobe, Sharp or its text. Progress on a 40s 720p video climbed 0 to 96 from ffmpeg output. Testing found a bug: a PNG renamed .mp4 was accepted as a video. Now rejected, since a still picture has no duration.
+Concepts: streaming uploads to disk, sniffing file contents (ffprobe) instead of trusting the extension, flattening alpha onto white for jpg.
+Why this way: the upload is saved as input.<ext>, never under the user's file name, so a name like ../../x cannot escape the job folder.
+Question: why is checking a file's extension alone not enough to decide what it is?
