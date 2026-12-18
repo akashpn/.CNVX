@@ -49,3 +49,10 @@ Found a bug: a bare video file link (a plain .mp4) was reported as having no vid
 Concepts: validating against the real content of a link before doing expensive work, failing early.
 Why this way: the route runs the probe and rejects, so the rule holds for direct API calls too, not just the buttons the UI shows.
 Question: if the probe fails (site slow or unsupported), the route still queues the job. Why not reject the request instead?
+
+## Office files to PDF (LibreOffice)
+Built: Word, PowerPoint, Excel and OpenDocument files (doc, docx, odt, rtf, txt, ppt, pptx, odp, xls, xlsx, ods) now convert to PDF with headless LibreOffice. Slides, sheets and old .doc can only become PDF. 26 tests use real sample files in tests/fixtures/office.
+Found a trap: soffice --version prints nothing and hung for 89 seconds on Windows (it is a GUI program), so the check looks for the file instead.
+Concepts: shelling out to a heavy tool safely (private profile folder per job, one at a time), checking file type by its first bytes (zip "PK" for modern Office, an OLE header for the old binary formats).
+Why this way: pandoc cannot read slides or spreadsheets and drops layout. LibreOffice is the one free tool that renders Office files faithfully.
+Question: LibreOffice can run on one file at a time here. What would you change if 1,000 people used this at once?

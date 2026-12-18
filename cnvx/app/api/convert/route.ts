@@ -109,7 +109,8 @@ export async function POST(request: Request): Promise<Response> {
 
     const format = fields.format;
     // only formats this machine can really produce (see /api/capabilities)
-    const offered = (await getCapabilities()).convert.formats[upload.category];
+    const caps = (await getCapabilities()).convert;
+    const offered = upload.category === "document" ? (caps.documentOutputs[extensionOf(upload.originalName)] ?? []) : caps.formats[upload.category];
     if (!isAllowedOutput(upload.category, format) || !offered.includes(format)) {
       throw new AppError("that format isn't available for this file.");
     }

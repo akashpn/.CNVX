@@ -1,12 +1,17 @@
 import { config } from "./config";
-import { EXTRACT_FORMATS, FFMPEG_REQUIRES, QUALITIES } from "./formats";
+import { EXTRACT_FORMATS, FFMPEG_REQUIRES, LIBREOFFICE_PDF_INPUTS, OFFICE_ONLY, QUALITIES } from "./formats";
 import { detectEncoders, detectTools } from "./tools";
 import type { Category, ExtractKind } from "./types";
 import { EXTENSIONS, OUTPUT_FORMATS } from "./validate";
 
 export interface Capabilities {
   extract: { available: boolean; formats: Record<ExtractKind, readonly string[]>; qualities: readonly string[] };
-  convert: { formats: Record<Category, readonly string[]>; extensions: Record<Category, readonly string[]> };
+  convert: {
+    formats: Record<Category, readonly string[]>;
+    extensions: Record<Category, readonly string[]>;
+    /** For each document type, the outputs it can become on this machine. The UI shows these after a file is picked. */
+    documentOutputs: Record<string, readonly string[]>;
+  };
   limits: { maxUploadMb: number; maxDurationMin: number; fileTtlMin: number };
 }
 
@@ -17,14 +22,26 @@ export async function getCapabilities(): Promise<Capabilities> {
   const ffmpeg = has("ffmpeg") && has("ffprobe");
 
   const ffmpegOk = (format: string) => ffmpeg && (FFMPEG_REQUIRES[format] ?? []).every((e) => encoders.has(e));
-  const pandocOk = (format: string) => has("pandoc") && (format !== "pdf" || has("weasyprint"));
+  const libreoffice = has("libreoffice");
+  const pandocFormats = has("pandoc") ? OUTPUT_FORMATS.document.filter((f) => f !== "pdf") : [];
+
+  // Per document type. Slides and sheets (and old .doc) can only be read by LibreOffice, so they can only become PDF.
+  const documentOutputs: Record<string, readonly string[]> = {};
+  for (const ext of EXTENSIONS.document) {
+    if ((OFFICE_ONLY as readonly string[]).includes(ext)) {
+      documentOutputs[ext] = libreoffice ? ["pdf"] : [];
+      continue;
+    }
+    const pdf = (LIBREOFFICE_PDF_INPUTS.includes(ext) && libreoffice) || (has("pandoc") && has("weasyprint"));
+    documentOutputs[ext] = [...pandocFormats, ...(pdf ? ["pdf"] : [])];
+  }
 
   const convert: Record<Category, readonly string[]> = {
     video: OUTPUT_FORMATS.video.filter(ffmpegOk),
     audio: OUTPUT_FORMATS.audio.filter(ffmpegOk),
     // sharp ships with the app; only bmp needs ffmpeg
     image: OUTPUT_FORMATS.image.filter((f) => f !== "bmp" || ffmpegOk(f)),
-    document: OUTPUT_FORMATS.document.filter(pandocOk),
+    document: OUTPUT_FORMATS.document.filter((f) => Object.values(documentOutputs).some((outs) => outs.includes(f))),
   };
 
   // yt-dlp merges video, converts audio and converts thumbnails through ffmpeg
@@ -37,7 +54,7 @@ export async function getCapabilities(): Promise<Capabilities> {
 
   return {
     extract: { available: ytdlp, formats: extractFormats, qualities: QUALITIES },
-    convert: { formats: convert, extensions: EXTENSIONS },
+    convert: { formats: convert, extensions: EXTENSIONS, documentOutputs },
     limits: { maxUploadMb: config.maxUploadMb, maxDurationMin: config.maxDurationMin, fileTtlMin: config.fileTtlMin },
   };
 }

@@ -3,10 +3,12 @@ import path from "node:path";
 import type { Job } from "bullmq";
 import sharp from "sharp";
 import { AppError, MSG } from "../lib/errors";
+import { findSoffice } from "../lib/tools";
 import { ensureJobDir, extensionOf, isInside, jobDir, sanitizeFilename } from "../lib/files";
-import { ffmpegOutputArgs, isAudioFormat, pandocArgs } from "../lib/formats";
+import { ffmpegOutputArgs, isAudioFormat, LIBREOFFICE_PDF_INPUTS, OFFICE_ONLY, pandocArgs } from "../lib/formats";
 import type { Category, ConvertJobData, JobProgress, JobResult } from "../lib/types";
 import { assertDuration, ffprobe, runFfmpeg, type Probe } from "./ffmpeg";
+import { officeToPdf } from "./office";
 import { run } from "./run";
 import { describeFile, progressReporter } from "./shared";
 
@@ -36,10 +38,14 @@ async function head(file: string, bytes: number): Promise<Buffer> {
 
 async function sniffDocument(file: string, ext: string): Promise<void> {
   const buf = await head(file, 8192);
+  const isZip = buf.subarray(0, 2).toString("latin1") === "PK";
+  const isOle = buf.subarray(0, 8).toString("hex") === "d0cf11e0a1b11ae1"; // old binary Office files
   const ok =
-    ext === "docx" || ext === "epub" || ext === "odt"
-      ? buf.subarray(0, 2).toString("latin1") === "PK" // all three are zip containers
-      : ext === "rtf"
+    ["docx", "epub", "odt", "pptx", "xlsx", "odp", "ods"].includes(ext)
+      ? isZip // these are all zip containers
+      : ["doc", "ppt", "xls"].includes(ext)
+        ? isOle
+        : ext === "rtf"
         ? buf.subarray(0, 5).toString("latin1") === "{\\rtf"
         : !buf.includes(0); // md / txt / html are text
   if (!ok) throw new AppError(MSG.fileMismatch);
@@ -153,6 +159,14 @@ async function convertDocument(d: ConvertJobData, dir: string, output: string, t
   const cwd = path.dirname(output);
   report({ pct: null, stage: "converting" });
   const inputExt = extensionOf(d.inputPath);
+  const officeOnly = (OFFICE_ONLY as readonly string[]).includes(inputExt);
+  if (officeOnly && d.format !== "pdf") throw new AppError("that format isn't available for this file.");
+  // LibreOffice keeps the layout of Word, slides and sheets; pandoc + weasyprint cannot
+  if (d.format === "pdf" && ((await findSoffice()) !== null && LIBREOFFICE_PDF_INPUTS.includes(inputExt))) {
+    report({ pct: null, stage: "processing" });
+    await officeToPdf(d.inputPath, output, dir, signal);
+    return;
+  }
   if (d.format !== "pdf") {
     await run({ cmd: "pandoc", args: pandocArgs(inputExt, d.format, d.inputPath, output, title, SAFE_FILTER), cwd, signal });
     return;
