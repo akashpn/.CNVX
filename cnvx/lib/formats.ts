@@ -109,6 +109,11 @@ const PANDOC_WRITER: Record<string, string> = {
 // The docx and epub writers read pandoc's own data files, which --sandbox blocks.
 const NEEDS_DATA_FILES = new Set(["docx", "epub"]);
 
+/** Office files only LibreOffice can read. They can become PDF and nothing else. */
+export const OFFICE_ONLY = ["doc", "ppt", "pptx", "odp", "xls", "xlsx", "ods"] as const;
+/** Inputs LibreOffice renders to PDF with their layout kept (pandoc cannot do slides or sheets). */
+export const LIBREOFFICE_PDF_INPUTS: readonly string[] = [...OFFICE_ONLY, "docx", "odt", "rtf", "txt"];
+
 /**
  * Pandoc args that turn `input` into `output`. Untrusted documents must not read
  * local files or fetch urls: --sandbox blocks that, and where it can't be used

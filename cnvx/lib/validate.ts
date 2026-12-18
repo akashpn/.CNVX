@@ -178,7 +178,7 @@ export const EXTENSIONS: Record<Category, readonly string[]> = {
   video: ["mp4", "mkv", "webm", "mov", "avi", "m4v", "flv", "wmv", "mpg", "mpeg", "3gp"],
   audio: ["mp3", "aac", "wav", "flac", "ogg", "m4a", "opus", "wma", "aiff"],
   image: ["jpg", "jpeg", "png", "webp", "avif", "gif", "tif", "tiff", "bmp"],
-  document: ["docx", "md", "html", "htm", "txt", "epub", "odt", "rtf"],
+  document: ["docx", "md", "html", "htm", "txt", "epub", "odt", "rtf", "doc", "ppt", "pptx", "odp", "xls", "xlsx", "ods"],
 };
 
 /** Category for an allowed extension, or null (executables, archives, anything else). */

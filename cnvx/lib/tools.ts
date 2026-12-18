@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { run } from "../worker/run";
 
 export interface ToolStatus {
@@ -23,11 +25,41 @@ async function check(c: (typeof CHECKS)[number]): Promise<ToolStatus> {
   }
 }
 
+const WINDOWS_SOFFICE = "C:\\Program Files\\LibreOffice\\program\\soffice.exe";
+
+/** Path of LibreOffice's soffice: SOFFICE_PATH, then PATH, then the usual Windows folder. Cached. */
+let sofficeFound: Promise<string | null> | undefined;
+export function findSoffice(): Promise<string | null> {
+  sofficeFound ??= (async () => {
+    const candidates = [process.env.SOFFICE_PATH, "soffice", "libreoffice", WINDOWS_SOFFICE].filter((c): c is string => !!c);
+    for (const cmd of candidates) {
+      // soffice.exe on Windows is a GUI program: it prints nothing and --version can hang for
+      // over a minute. So a full path is checked by looking for the file; a bare name (Linux,
+      // Docker) is asked for its version.
+      if (path.isAbsolute(cmd)) {
+        if (fs.existsSync(cmd)) return cmd;
+        continue;
+      }
+      try {
+        await run({ cmd, args: ["--version"], timeoutMs: 15_000 });
+        return cmd;
+      } catch {
+        // not on PATH, try the next place
+      }
+    }
+    return null;
+  })();
+  return sofficeFound;
+}
+
 let cached: Promise<ToolStatus[]> | undefined;
 
 /** Which CLI tools exist on this machine. Checked once, then cached. */
 export function detectTools(): Promise<ToolStatus[]> {
-  cached ??= Promise.all(CHECKS.map(check));
+  cached ??= Promise.all([
+    ...CHECKS.map(check),
+    findSoffice().then((cmd): ToolStatus => ({ name: "libreoffice", available: cmd !== null })),
+  ]);
   return cached;
 }
 
