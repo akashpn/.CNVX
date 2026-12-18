@@ -3,15 +3,20 @@ name = "cnvx"
 version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
+    "arq>=0.28.0",
+    "fastapi>=0.168.3",
     "gallery-dl>=1.32.22",
     "pillow>=13.0.0",
     "pillow-heif>=1.9.0",
     "pypdfium2>=5.15.2",
+    "python-multipart>=0.0.36",
+    "uvicorn>=0.58.0",
     "yt-dlp[default]>=2026.12.12",
 ]
 
 [dependency-groups]
 dev = [
+    "httpx>=0.29.0",
     "pytest",
     "ruff",
 ]

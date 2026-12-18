@@ -15,7 +15,8 @@ Self-hosted, zero-bloat media extraction (URLs) and local file conversion engine
 - Backend test: `pytest -q --tb=short`
 - Single test: `pytest -q --tb=short <path>`
 - Lint & format: `ruff check --quiet . && ruff format --quiet .`
-- Backend dev (Slice 2+): `uvicorn app.main:app --reload`
+- Redis (needed by the API, worker and API tests): `docker run -d --name cnvx-redis -p 127.0.0.1:6379:6379 redis:7`
+- Backend dev (Slice 2+): `uv run uvicorn app.main:app --reload` and, in another terminal, `uv run arq app.workers.tasks.WorkerSettings` (inside `backend/`)
 - Frontend dev (Slice 4): `npm run dev` (inside `frontend/`)
 
 ## Guardrails
