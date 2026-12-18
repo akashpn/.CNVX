@@ -10,6 +10,10 @@ import { assertDuration, ffprobe, runFfmpeg, type Probe } from "./ffmpeg";
 import { run } from "./run";
 import { describeFile, progressReporter } from "./shared";
 
+// Windows will not delete a file another handle has open. libvips keeps input
+// files open in its cache, which broke deleting input.webp / input.gif after a convert.
+sharp.cache(false);
+
 type Report = (p: JobProgress) => void;
 
 // Decoded size limit: a small file can claim enormous dimensions.
