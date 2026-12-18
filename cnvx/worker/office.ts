@@ -11,14 +11,14 @@ const OFFICE_TIMEOUT_MS = 3 * 60 * 1000;
 // at once, so conversions wait for their turn.
 let turn: Promise<unknown> = Promise.resolve();
 
-/** Convert a Word / PowerPoint / Excel / OpenDocument file to PDF with headless LibreOffice. */
-export function officeToPdf(input: string, output: string, workDir: string, signal: AbortSignal): Promise<void> {
-  const job = turn.then(() => convertOne(input, output, workDir, signal));
+/** Convert a Word / PowerPoint / Excel / OpenDocument file with headless LibreOffice (to pdf by default; old .doc can also become docx or txt). */
+export function officeToPdf(input: string, output: string, workDir: string, signal: AbortSignal, target: "pdf" | "docx" | "txt" = "pdf"): Promise<void> {
+  const job = turn.then(() => convertOne(input, output, workDir, signal, target));
   turn = job.catch(() => undefined); // one failure must not block the next job
   return job;
 }
 
-async function convertOne(input: string, output: string, workDir: string, signal: AbortSignal): Promise<void> {
+async function convertOne(input: string, output: string, workDir: string, signal: AbortSignal, target: string): Promise<void> {
   const soffice = await findSoffice();
   if (!soffice) throw new AppError(MSG.generic);
 
@@ -29,16 +29,16 @@ async function convertOne(input: string, output: string, workDir: string, signal
 
   await run({
     cmd: soffice,
-    args: ["--headless", "--norestore", "--nologo", "--nolockcheck", `-env:UserInstallation=${profile}`, "--convert-to", "pdf", "--outdir", outDir, input],
+    args: ["--headless", "--norestore", "--nologo", "--nolockcheck", `-env:UserInstallation=${profile}`, "--convert-to", target === "txt" ? "txt:Text" : target, "--outdir", outDir, input],
     timeoutMs: OFFICE_TIMEOUT_MS,
     signal,
   });
 
   // soffice names the result after the input file (input.docx -> input.pdf)
-  const produced = path.join(outDir, `${path.parse(input).name}.pdf`);
+  const produced = path.join(outDir, `${path.parse(input).name}.${target}`);
   try {
     await fs.promises.rename(produced, output);
   } catch {
-    throw new Error("libreoffice did not produce a pdf"); // surfaces as the generic message
+    throw new Error(`libreoffice did not produce a ${target}`); // surfaces as the generic message
   }
 }

@@ -54,7 +54,7 @@ describe("allowlists", () => {
   it("maps extensions to categories and blocks the rest", () => {
     expect(categoryForExtension("MP4")).toBe("video");
     expect(categoryForExtension("docx")).toBe("document");
-    for (const bad of ["exe", "sh", "zip", "svg", ""]) expect(categoryForExtension(bad)).toBeNull();
+    for (const bad of ["exe", "sh", "zip", ""]) expect(categoryForExtension(bad)).toBeNull();
   });
   it("only allows listed outputs per category", () => {
     expect(isAllowedOutput("image", "png")).toBe(true);

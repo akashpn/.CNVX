@@ -1,11 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Job } from "bullmq";
+import { PDFDocument } from "pdf-lib";
 import sharp from "sharp";
 import { AppError, MSG } from "../lib/errors";
 import { findSoffice } from "../lib/tools";
 import { ensureJobDir, extensionOf, isInside, jobDir, sanitizeFilename } from "../lib/files";
-import { ffmpegOutputArgs, isAudioFormat, LIBREOFFICE_PDF_INPUTS, OFFICE_ONLY, PDF_IMAGE_FORMATS, pandocArgs } from "../lib/formats";
+import { copyArgs, ffmpegOutputArgs, isAudioFormat, LIBREOFFICE_PDF_INPUTS, OFFICE_ONLY, PDF_IMAGE_FORMATS, pandocArgs } from "../lib/formats";
 import type { Category, ConvertJobData, JobProgress, JobResult } from "../lib/types";
 import { assertDuration, ffprobe, runFfmpeg, type Probe } from "./ffmpeg";
 import { officeToPdf } from "./office";
@@ -21,6 +22,7 @@ type Report = (p: JobProgress) => void;
 
 // Decoded size limit: a small file can claim enormous dimensions.
 const MAX_PIXELS = 100_000_000;
+const SVG_DPI = 150; // a vector has no size of its own; this gives a sharp raster
 
 const SAFE_FILTER = path.join(import.meta.dirname, "pandoc-safe.lua");
 
@@ -92,8 +94,9 @@ async function sniffImage(file: string, ext: string, signal: AbortSignal): Promi
     if (probe?.videoCodec !== "bmp") throw new AppError(MSG.fileMismatch);
     return;
   }
+  if (ext === "svg" && !(await head(file, 4096)).toString("utf8").includes("<svg")) throw new AppError(MSG.fileMismatch);
   try {
-    await sharp(file, { limitInputPixels: MAX_PIXELS }).metadata();
+    await sharp(file, { limitInputPixels: MAX_PIXELS, ...(ext === "svg" ? { density: SVG_DPI } : {}) }).metadata();
   } catch (err) {
     if (/pixel limit/i.test((err as Error).message)) throw new AppError("this image is too large to process.");
     throw new AppError(MSG.fileMismatch);
@@ -132,7 +135,8 @@ async function sniff(d: ConvertJobData, signal: AbortSignal): Promise<Probe | nu
 async function convertMedia(d: ConvertJobData, probe: Probe, output: string, report: Report, signal: AbortSignal) {
   await runFfmpeg({
     input: d.inputPath,
-    outputArgs: ffmpegOutputArgs(d.format),
+    // copy the streams when they already fit the target container (fast, no quality loss)
+    outputArgs: (probe.hasVideo && copyArgs(d.format, probe.videoCodec, probe.audioCodec)) || ffmpegOutputArgs(d.format),
     output,
     duration: probe.duration,
     report,
@@ -153,8 +157,11 @@ async function convertImage(d: ConvertJobData, dir: string, output: string, repo
     await ffmpegImage(d.inputPath, source, signal);
   }
 
-  let image = sharp(source, { limitInputPixels: MAX_PIXELS }).rotate(); // honour EXIF orientation
-  const flat = d.format === "jpg" || d.format === "bmp";
+  const inExt = extensionOf(source);
+  // keep every frame only gif/webp -> gif/webp; any other output takes the first frame
+  const animated = ["gif", "webp"].includes(inExt) && ["gif", "webp"].includes(d.format);
+  let image = sharp(source, { limitInputPixels: MAX_PIXELS, animated, ...(inExt === "svg" ? { density: SVG_DPI } : {}) }).rotate(); // honour EXIF orientation
+  const flat = d.format === "jpg" || d.format === "bmp" || d.format === "pdf";
   if (flat) image = image.flatten({ background: "#ffffff" }); // no alpha in jpg/bmp
   const quality = d.quality;
 
@@ -177,6 +184,15 @@ async function convertImage(d: ConvertJobData, dir: string, output: string, repo
     case "tiff":
       await image.tiff({ quality, compression: "lzw" }).toFile(output);
       break;
+    case "pdf": {
+      // a normalised picture on a single page, page as big as the picture
+      const { data, info } = await image.png().toBuffer({ resolveWithObject: true });
+      const pdf = await PDFDocument.create();
+      const page = pdf.addPage([info.width, info.height]);
+      page.drawImage(await pdf.embedPng(data), { x: 0, y: 0, width: info.width, height: info.height });
+      await fs.promises.writeFile(output, await pdf.save());
+      break;
+    }
     case "bmp": {
       const png = path.join(dir, "encoded.png");
       await image.png().toFile(png);
@@ -199,6 +215,11 @@ async function convertDocument(d: ConvertJobData, dir: string, output: string, t
     return pdfToImages(d.inputPath, cwd, title, d.format as "jpg" | "png" | "webp", d.quality, report, signal);
   }
   const officeOnly = (OFFICE_ONLY as readonly string[]).includes(inputExt);
+  if (inputExt === "doc" && (d.format === "docx" || d.format === "txt")) {
+    report({ pct: null, stage: "processing" });
+    await officeToPdf(d.inputPath, output, dir, signal, d.format);
+    return;
+  }
   if (officeOnly && d.format !== "pdf") throw new AppError("that format isn't available for this file.");
   // LibreOffice keeps the layout of Word, slides and sheets; pandoc + weasyprint cannot
   if (d.format === "pdf" && ((await findSoffice()) !== null && LIBREOFFICE_PDF_INPUTS.includes(inputExt))) {

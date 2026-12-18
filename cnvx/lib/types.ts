@@ -1,4 +1,4 @@
-export type ExtractKind = "video" | "audio" | "image";
+export type ExtractKind = "video" | "audio" | "image" | "gif" | "file";
 export type Category = "video" | "audio" | "image" | "document";
 
 export type Stage =
@@ -65,5 +65,7 @@ export interface ProbeResult {
   hasAudio: boolean;
   /** What can be extracted from this link. A video link offers video and audio, never images. */
   kinds: ExtractKind[];
+  /** How many pictures a post has (a carousel), when known. */
+  count?: number;
   source: string;
 }

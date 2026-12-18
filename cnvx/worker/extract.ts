@@ -5,7 +5,12 @@ import sharp from "sharp";
 import { config } from "../lib/config";
 import { AppError } from "../lib/errors";
 import { ensureJobDir, sanitizeFilename } from "../lib/files";
-import { ffmpegOutputArgs } from "../lib/formats";
+import { copyArgs, ffmpegOutputArgs } from "../lib/formats";
+import { FILE_TYPES } from "../lib/filelink";
+import { galleryImages } from "../lib/gallery";
+import { MAX_GIF_SECONDS } from "../lib/probe";
+import { safeGet } from "../lib/safefetch";
+import { zipSync } from "fflate";
 import { findImage } from "../lib/imagelink";
 import type { ExtractJobData, JobProgress, JobResult } from "../lib/types";
 import { validateUrl } from "../lib/validate";
@@ -22,17 +27,18 @@ function kindArgs(data: ExtractJobData): string[] {
   switch (data.kind) {
     case "video": {
       const h = data.quality && data.quality !== "best" ? `[height<=${Number(data.quality)}]` : "";
-      return [
-        "-f", `bv*${h}+ba/b${h}/b`,
-        // among equal resolutions prefer h264 + aac so the mp4 plays everywhere
-        "-S", "res,vcodec:h264,acodec:aac",
-        "--merge-output-format", "mp4",
-      ];
+      // among equal resolutions prefer streams the target container takes as they are
+      const prefer = format === "webm" ? "res,vcodec:vp9,acodec:opus" : format === "mkv" ? "res" : "res,vcodec:h264,acodec:aac";
+      return ["-f", `bv*${h}+ba/b${h}/b`, "-S", prefer, "--merge-output-format", format === "mp4" ? "mp4" : "mkv"];
     }
+    case "gif":
+      // a gif is small and silent: no need for more than 480p
+      return ["-f", "bv*[height<=480]+ba/b[height<=480]/b", "--merge-output-format", "mp4"];
     case "audio":
       return ["-f", "ba/b", "-x", "--audio-format", format, "--audio-quality", "0"];
     case "image":
-      throw new Error("pictures are fetched without yt-dlp"); // see extractImage
+    case "file":
+      throw new Error("pictures and files are fetched without yt-dlp"); // see extractImage, extractFile
   }
 }
 
@@ -50,6 +56,7 @@ export async function extract(
   // Checked again here: the job may have waited in the queue, and DNS can change meanwhile.
   await validateUrl(data.url);
   if (data.kind === "image") return extractImage(data, dir, report);
+  if (data.kind === "file") return extractFile(data, dir, report);
 
   const args = [
     "--newline",
@@ -95,7 +102,12 @@ export async function extract(
   });
 
   let output = await findOutput(dir, resultFile);
-  if (data.kind === "video") output = await makeMp4Safe(path.resolve(dir, output), report, signal);
+  if (data.kind === "video") {
+    const file = path.resolve(dir, output);
+    output = data.format === "mp4" ? await makeMp4Safe(file, report, signal) : data.format === "webm" ? await makeWebm(file, report, signal) : file;
+  } else if (data.kind === "gif") {
+    output = await makeGif(path.resolve(dir, output), report, signal);
+  }
 
   report({ pct: null, stage: "finishing" });
   return describeFile(dir, output);
@@ -105,11 +117,17 @@ const MAX_PIXELS = 100_000_000;
 
 /** A picture at a link (or the preview picture of a page): fetch it safely, check it is really an image, save it in the format asked for. */
 async function extractImage(data: ExtractJobData, dir: string, report: (p: JobProgress) => void): Promise<JobResult> {
+  const format = data.format && ["jpg", "png", "webp"].includes(data.format) ? data.format : "jpg";
   report({ pct: null, stage: "downloading" });
+  // a post with several pictures: fetch each (through the guarded fetch) and zip them
+  const pictures = await galleryImages(data.url);
+  if (pictures.length > 0) {
+    const done = await extractGallery(pictures, format, dir, report);
+    if (done) return done;
+  }
   const found = await findImage(data.url);
 
   report({ pct: null, stage: "processing" });
-  const format = data.format && ["jpg", "png", "webp"].includes(data.format) ? data.format : "jpg";
   let image;
   try {
     image = sharp(found.body, { limitInputPixels: MAX_PIXELS }).rotate(); // honour EXIF orientation
@@ -129,6 +147,65 @@ async function extractImage(data: ExtractJobData, dir: string, report: (p: JobPr
   return describeFile(dir, output);
 }
 
+async function toFormat(body: Buffer, format: string): Promise<Buffer> {
+  let image = sharp(body, { limitInputPixels: MAX_PIXELS }).rotate();
+  if (format === "jpg") image = image.flatten({ background: "#ffffff" }).jpeg();
+  else image = format === "png" ? image.png() : image.webp();
+  return image.toBuffer();
+}
+
+/** Save a post's pictures: one picture as a file, several as a zip. Null if none of the addresses was a readable picture. */
+async function extractGallery(urls: string[], format: string, dir: string, report: (p: JobProgress) => void): Promise<JobResult | null> {
+  const limit = config.maxExtractMb * 1024 * 1024;
+  let total = 0;
+  const files: Record<string, Uint8Array> = {};
+  for (const [i, link] of urls.entries()) {
+    report({ pct: (i / urls.length) * 95, stage: "downloading" });
+    try {
+      const got = await safeGet(link, (t) => (t.startsWith("image/") ? limit - total : null));
+      total += got.body.length;
+      files[`${String(Object.keys(files).length + 1).padStart(2, "0")}.${format}`] = await toFormat(got.body, format);
+    } catch (err) {
+      // this one was not a usable picture: skip it, keep the rest
+      if (err instanceof AppError && /larger than we allow/.test(err.message)) throw err;
+    }
+  }
+  const names = Object.keys(files);
+  if (names.length === 0) return null;
+  report({ pct: null, stage: "processing" });
+  const out = names.length === 1 ? path.join(dir, `image.${format}`) : path.join(dir, "images.zip");
+  await fs.promises.writeFile(out, names.length === 1 ? files[names[0]!]! : zipSync(files, { level: 0 })); // already compressed pictures
+  report({ pct: null, stage: "finishing" });
+  return describeFile(dir, out);
+}
+
+/** A plain file at a link, saved as it is. Only types on the allowlist; the body goes straight to disk. */
+async function extractFile(data: ExtractJobData, dir: string, report: (p: JobProgress) => void): Promise<JobResult> {
+  report({ pct: null, stage: "downloading" });
+  const part = path.join(dir, "download.part");
+  const sink = fs.createWriteStream(part);
+  try {
+    const got = await safeGet(data.url, (t) => (FILE_TYPES[t] ? config.maxExtractMb * 1024 * 1024 : null), {
+      sink,
+      refusal: "we couldn't find media at that link.",
+    });
+    let stem = "file";
+    try {
+      stem = path.parse(decodeURIComponent(got.url.pathname.split("/").pop() ?? "")).name || stem;
+    } catch {
+      // a name that is not valid percent-encoding: keep "file"
+    }
+    const output = path.join(dir, `${sanitizeFilename(stem, "file")}.${FILE_TYPES[got.contentType]}`);
+    await fs.promises.rename(part, output);
+    report({ pct: null, stage: "finishing" });
+    return describeFile(dir, output);
+  } catch (err) {
+    sink.destroy();
+    await fs.promises.rm(part, { force: true });
+    throw err;
+  }
+}
+
 /** The file yt-dlp produced, as listed in its result file. */
 async function findOutput(dir: string, resultFile: string): Promise<string> {
   let listed: string;
@@ -140,6 +217,27 @@ async function findOutput(dir: string, resultFile: string): Promise<string> {
   const last = listed.split(/\r?\n/).filter(Boolean).pop();
   if (!last) throw new AppError("we couldn't find media at that link.");
   return last;
+}
+
+/** Same idea for webm: copy when the streams fit, else re-encode. yt-dlp delivered an mkv. */
+async function makeWebm(file: string, report: (p: JobProgress) => void, signal: AbortSignal): Promise<string> {
+  const probe = await ffprobe(file, signal);
+  const out = path.join(path.dirname(file), `${path.parse(file).name}.webm`);
+  report({ pct: null, stage: "processing" });
+  await runFfmpeg({ input: file, outputArgs: copyArgs("webm", probe.videoCodec, probe.audioCodec) ?? ffmpegOutputArgs("webm"), output: out, duration: probe.duration, report, signal });
+  await fs.promises.rm(file, { force: true });
+  return out;
+}
+
+/** Turn the downloaded clip into a looping gif (12 fps, at most 480px wide). */
+async function makeGif(file: string, report: (p: JobProgress) => void, signal: AbortSignal): Promise<string> {
+  const probe = await ffprobe(file, signal);
+  if (probe.duration !== null && probe.duration > MAX_GIF_SECONDS) throw new AppError("this is too long for a gif. try video instead.");
+  const out = path.join(path.dirname(file), `${path.parse(file).name}.gif`);
+  report({ pct: null, stage: "converting" });
+  await runFfmpeg({ input: file, outputArgs: ffmpegOutputArgs("gif"), output: out, duration: probe.duration, report, signal });
+  await fs.promises.rm(file, { force: true });
+  return out;
 }
 
 /**

@@ -4,9 +4,11 @@ export const QUALITIES = ["best", "1080", "720", "480"] as const;
 
 /** Output formats for extract. The first entry of each kind is the default. */
 export const EXTRACT_FORMATS: Record<ExtractKind, readonly string[]> = {
-  video: ["mp4"],
+  video: ["mp4", "mkv", "webm"],
   audio: ["mp3", "m4a", "opus", "wav", "flac"],
+  gif: ["gif"], // a short clip as a looping gif
   image: ["jpg", "png", "webp"], // pictures found at a link; never offered for a video link
+  file: ["original"], // a plain file link (pdf, docx...) saved as it is
 };
 
 const MIME: Record<string, string> = {
@@ -36,6 +38,10 @@ const MIME: Record<string, string> = {
   epub: "application/epub+zip",
   md: "text/markdown; charset=utf-8",
   zip: "application/zip",
+  rtf: "application/rtf",
+  csv: "text/csv; charset=utf-8",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
 };
 
 export function mimeForExtension(ext: string): string {
@@ -71,6 +77,23 @@ const FFMPEG_AUDIO: Record<string, readonly string[]> = {
   opus: ["-c:a", "libopus", "-b:a", "128k"],
 };
 
+/** Codecs each container takes as they are, so the file can be copied instead of re-encoded. */
+const COPY_OK: Record<string, { video: string[]; audio: string[] }> = {
+  mp4: { video: ["h264"], audio: ["aac", "mp3"] },
+  mov: { video: ["h264"], audio: ["aac", "mp3"] },
+  mkv: { video: ["h264", "hevc", "vp8", "vp9", "av1"], audio: ["aac", "mp3", "opus", "vorbis", "flac", "ac3"] },
+  webm: { video: ["vp8", "vp9", "av1"], audio: ["opus", "vorbis"] },
+};
+
+/** ffmpeg args that copy the streams into `format`, or null when a codec doesn't fit and the file must be re-encoded. */
+export function copyArgs(format: string, videoCodec: string | null, audioCodec: string | null): string[] | null {
+  const ok = COPY_OK[format];
+  if (!ok || !videoCodec || !ok.video.includes(videoCodec)) return null;
+  if (audioCodec !== null && !ok.audio.includes(audioCodec)) return null;
+  // shortcut: 10-bit or 4:4:4 h264 is copied too, upgrade by also checking pix_fmt if odd players complain
+  return ["-map", "0:v:0", "-map", "0:a:0?", "-c", "copy", ...(format === "mp4" || format === "mov" ? ["-movflags", "+faststart"] : [])];
+}
+
 export function isAudioFormat(format: string): boolean {
   return format in FFMPEG_AUDIO;
 }
@@ -105,6 +128,7 @@ const PANDOC_WRITER: Record<string, string> = {
   html: "html5",
   epub: "epub3",
   md: "gfm",
+  rtf: "rtf",
 };
 
 // The docx and epub writers read pandoc's own data files, which --sandbox blocks.

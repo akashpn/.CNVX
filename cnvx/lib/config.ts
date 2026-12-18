@@ -21,6 +21,7 @@ export const config = {
   workerConcurrency: int("WORKER_CONCURRENCY", 2),
   rateLimitPerMin: int("RATE_LIMIT_PER_MIN", 10),
   cookiesFile: str("COOKIES_FILE"),
+  galleryDlPath: str("GALLERY_DL_PATH") ?? "gallery-dl",
   port: int("PORT", 3000),
 } as const;
 
