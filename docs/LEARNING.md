@@ -96,3 +96,8 @@ Built: a settings panel (default video quality, video format, audio format) save
 Concepts: useSyncExternalStore (reading localStorage without a setState-in-effect and without a server/client mismatch), a fallback in memory when storage is blocked, automated tap-target and contrast checks.
 Checked: no overflow and no control under 44px in any state, greys at 4.78:1 or better, focus ring, one polite live region per screen, reduced motion stops the logo cycle, drag overlay and drop, settings survive a reload, no console errors.
 Question: why do saved settings only fill in defaults and never override what the user just picked?
+
+## Docker, README, gif to video, livelier logo
+Built: a Dockerfile (ffmpeg, pandoc, LibreOffice, yt-dlp, gallery-dl, weasyprint), railway.json, README; a gif can now become mp4 or webm; the logo types its extensions and keeps cycling while a job runs.
+Found: this machine reports "reduce motion" to browsers, so the logo looked frozen. Reduced-motion users now get one slow swap instead of nothing. Also a Windows line-ending bug (CRLF in start-all.sh) that only showed up inside Linux; fixed with .gitattributes.
+Question: why can VP9 not encode a gif's RGB frames directly, and what does -pix_fmt yuv420p change?

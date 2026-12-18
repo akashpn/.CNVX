@@ -62,7 +62,7 @@ const FFMPEG_VIDEO: Record<string, readonly string[]> = {
   mp4: [...H264_AAC, "-movflags", "+faststart"],
   mkv: H264_AAC,
   mov: [...H264_AAC, "-movflags", "+faststart"],
-  webm: ["-c:v", "libvpx-vp9", "-crf", "32", "-b:v", "0", "-row-mt", "1", "-deadline", "good", "-cpu-used", "4", "-c:a", "libopus", "-b:a", "128k"],
+  webm: ["-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-pix_fmt", "yuv420p", "-c:v", "libvpx-vp9", "-crf", "32", "-b:v", "0", "-row-mt", "1", "-deadline", "good", "-cpu-used", "4", "-c:a", "libopus", "-b:a", "128k"],
   avi: ["-c:v", "mpeg4", "-q:v", "5", "-c:a", "libmp3lame", "-q:a", "4"],
   gif: ["-an", "-vf", "fps=12,scale='min(480,iw)':-2:flags=lanczos,split[a][b];[a]palettegen[p];[b][p]paletteuse"],
 };
@@ -76,6 +76,9 @@ const FFMPEG_AUDIO: Record<string, readonly string[]> = {
   ogg: ["-c:a", "libvorbis", "-q:a", "5"],
   opus: ["-c:a", "libopus", "-b:a", "128k"],
 };
+
+/** A gif can also become a video: these play everywhere and are far smaller. */
+export const GIF_VIDEO_OUTPUTS = ["mp4", "webm"] as const;
 
 /** Codecs each container takes as they are, so the file can be copied instead of re-encoded. */
 const COPY_OK: Record<string, { video: string[]; audio: string[] }> = {

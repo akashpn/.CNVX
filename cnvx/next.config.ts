@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  devIndicators: false, // the dev badge sat on top of the footer line
   agentRules: false, // no generated AGENTS.md
   experimental: { agentUpgrade: false },
   // Loaded at runtime from node_modules instead of being bundled (BullMQ reads its own lua files).
