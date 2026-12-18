@@ -5,10 +5,11 @@ import sharp from "sharp";
 import { AppError, MSG } from "../lib/errors";
 import { findSoffice } from "../lib/tools";
 import { ensureJobDir, extensionOf, isInside, jobDir, sanitizeFilename } from "../lib/files";
-import { ffmpegOutputArgs, isAudioFormat, LIBREOFFICE_PDF_INPUTS, OFFICE_ONLY, pandocArgs } from "../lib/formats";
+import { ffmpegOutputArgs, isAudioFormat, LIBREOFFICE_PDF_INPUTS, OFFICE_ONLY, PDF_IMAGE_FORMATS, pandocArgs } from "../lib/formats";
 import type { Category, ConvertJobData, JobProgress, JobResult } from "../lib/types";
 import { assertDuration, ffprobe, runFfmpeg, type Probe } from "./ffmpeg";
 import { officeToPdf } from "./office";
+import { pdfToImages } from "./pdf";
 import { run } from "./run";
 import { describeFile, progressReporter } from "./shared";
 
@@ -38,12 +39,15 @@ async function head(file: string, bytes: number): Promise<Buffer> {
 
 async function sniffDocument(file: string, ext: string): Promise<void> {
   const buf = await head(file, 8192);
+  const isPdf = buf.subarray(0, 1024).toString("latin1").includes("%PDF-");
   const isZip = buf.subarray(0, 2).toString("latin1") === "PK";
   const isOle = buf.subarray(0, 8).toString("hex") === "d0cf11e0a1b11ae1"; // old binary Office files
   const ok =
     ["docx", "epub", "odt", "pptx", "xlsx", "odp", "ods"].includes(ext)
       ? isZip // these are all zip containers
-      : ["doc", "ppt", "xls"].includes(ext)
+      : ext === "pdf"
+        ? isPdf
+        : ["doc", "ppt", "xls"].includes(ext)
         ? isOle
         : ext === "rtf"
         ? buf.subarray(0, 5).toString("latin1") === "{\\rtf"
@@ -184,11 +188,16 @@ async function convertImage(d: ConvertJobData, dir: string, output: string, repo
   }
 }
 
-async function convertDocument(d: ConvertJobData, dir: string, output: string, title: string, report: Report, signal: AbortSignal) {
+/** Returns the output path when it differs from `output` (a pdf with several pages becomes a zip). */
+async function convertDocument(d: ConvertJobData, dir: string, output: string, title: string, report: Report, signal: AbortSignal): Promise<string | void> {
   // cwd is the (empty) output folder, so relative paths in the document find nothing
   const cwd = path.dirname(output);
   report({ pct: null, stage: "converting" });
   const inputExt = extensionOf(d.inputPath);
+  if (inputExt === "pdf") {
+    if (!(PDF_IMAGE_FORMATS as readonly string[]).includes(d.format)) throw new AppError("that format isn't available for this file.");
+    return pdfToImages(d.inputPath, cwd, title, d.format as "jpg" | "png" | "webp", d.quality, report, signal);
+  }
   const officeOnly = (OFFICE_ONLY as readonly string[]).includes(inputExt);
   if (officeOnly && d.format !== "pdf") throw new AppError("that format isn't available for this file.");
   // LibreOffice keeps the layout of Word, slides and sheets; pandoc + weasyprint cannot
@@ -227,16 +236,16 @@ export async function convert(
   const stem = sanitizeFilename(path.parse(d.originalName).name);
   const output = path.join(outDir, `${stem}.${d.format}`);
 
-  const runners: Record<Category, () => Promise<void>> = {
+  const runners: Record<Category, () => Promise<string | void>> = {
     video: () => convertMedia(d, probe!, output, report, signal),
     audio: () => convertMedia(d, probe!, output, report, signal),
     image: () => convertImage(d, dir, output, report, signal),
     document: () => convertDocument(d, dir, output, stem, report, signal),
   };
-  await runners[d.category]();
+  const produced = await runners[d.category]();
 
   report({ pct: null, stage: "finishing" });
   // the upload is no longer needed once the output exists
   await fs.promises.rm(d.inputPath, { force: true });
-  return describeFile(dir, output);
+  return describeFile(dir, produced ?? output);
 }
