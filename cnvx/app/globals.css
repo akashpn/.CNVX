@@ -19,7 +19,7 @@ body { font-family: var(--font-mono); font-variant-numeric: tabular-nums; -webki
 ::selection { background: var(--color-fg); color: var(--color-bg); }
 
 /* logo: top-left by default, centred and larger on idle. transform only. */
-.logo { position: absolute; left: 24px; top: 20px; width: 6ch; font-size: 20px; font-weight: 500;
+.logo { position: absolute; left: 24px; top: 12px; width: 6ch; min-height: 44px; display: flex; align-items: center; font-size: 20px; font-weight: 500;
   transform-origin: 0 0; transition: transform 180ms ease-out; }
 .is-idle .logo { transform: translate(calc(50cqw - 5.25ch), 22dvh) scale(1.75); }
 

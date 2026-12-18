@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { ExtractKind } from "../lib/types";
+import type { Prefs } from "./Settings";
 import { fileOptions, formatDuration, formatSize, type Capabilities, type ProbeResult } from "../lib/client";
 
 export type Source = { kind: "url"; url: string } | { kind: "file"; file: File };
@@ -42,24 +43,31 @@ export interface Choice {
   quality: string;
 }
 
-export function Options({ caps, source, info, onBack, onStart }: {
+export function Options({ caps, source, info, prefs, onBack, onStart }: {
   caps: Capabilities;
   source: Source;
   info: ProbeResult | null;
+  prefs: Prefs;
   onBack: () => void;
   onStart: (c: Choice) => void;
 }) {
   const kinds = (info?.kinds ?? []).filter((k) => (caps.extract.formats[k]?.length ?? 0) > 0);
   const file = source.kind === "file" ? fileOptions(caps, source.file.name) : null;
 
+  // saved defaults apply when this machine offers them; otherwise the first offered
+  const defaultFor = (k: Kind) => {
+    const list = caps.extract.formats[k];
+    const want = k === "video" ? prefs.videoFormat : k === "audio" ? prefs.audioFormat : "";
+    return list.includes(want) ? want : (list[0] ?? "");
+  };
   const [kind, setKind] = useState<Kind>(kinds[0] ?? "video");
-  const [format, setFormat] = useState<string>((file?.outputs ?? caps.extract.formats[kinds[0] ?? "video"] ?? [])[0] ?? "");
-  const [quality, setQuality] = useState("best");
+  const [format, setFormat] = useState<string>(file ? (file.outputs[0] ?? "") : defaultFor(kinds[0] ?? "video"));
+  const [quality, setQuality] = useState(caps.extract.qualities.includes(prefs.quality) ? prefs.quality : "best");
   const [thumbOk, setThumbOk] = useState(true);
 
   const pickKind = (k: Kind) => {
     setKind(k);
-    setFormat(caps.extract.formats[k][0] ?? "");
+    setFormat(defaultFor(k));
   };
 
   const canStart = format !== "" && (source.kind === "url" || (file?.outputs.length ?? 0) > 0);
@@ -76,10 +84,7 @@ export function Options({ caps, source, info, onBack, onStart }: {
       }
       if (source.kind !== "url") return;
       const k = KEYS[e.key.toLowerCase()];
-      if (k && kinds.includes(k)) {
-        setKind(k);
-        setFormat(caps.extract.formats[k][0] ?? "");
-      }
+      if (k && kinds.includes(k)) pickKind(k);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

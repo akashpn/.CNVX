@@ -13,6 +13,7 @@ import { Input } from "./Input";
 import { Logo } from "./Logo";
 import { Options, type Choice, type Source } from "./Options";
 import { Progress } from "./Progress";
+import { Settings, usePrefs } from "./Settings";
 
 type Stage = "idle" | "probing" | "options" | "uploading" | "processing" | "done" | "error";
 type Result = { name: string; size: number; url: string };
@@ -44,6 +45,8 @@ export function Cnvx() {
   const [confirming, setConfirming] = useState(false);
   // where a failure happened decides what "try again" returns to
   const [failedAt, setFailedAt] = useState<"probe" | "job">("probe");
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [prefs, setPrefs] = usePrefs();
   const abort = useRef<AbortController | null>(null);
 
   const busy = stage === "uploading" || stage === "processing";
@@ -184,6 +187,7 @@ export function Cnvx() {
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
+      if (settingsOpen) { setSettingsOpen(false); return; }
       if (busy) { if (confirming) cancel(); else setConfirming(true); return; }
       if (stage === "done") startOver();
       else reset();
@@ -217,7 +221,7 @@ export function Cnvx() {
       window.removeEventListener("dragover", onOver);
       window.removeEventListener("drop", onDrop);
     };
-  }, [startFile, startUrl, reset, startOver, cancel, busy, confirming, stage]);
+  }, [startFile, startUrl, reset, startOver, cancel, busy, confirming, stage, settingsOpen]);
 
   useEffect(() => () => abort.current?.abort(), []);
 
@@ -229,6 +233,7 @@ export function Cnvx() {
 
   return (
     <main className={`relative mx-auto flex min-h-dvh w-full max-w-130 flex-col px-6 pb-8 [container-type:inline-size] ${stage === "idle" ? "is-idle" : ""}`}>
+      <Settings caps={caps} prefs={prefs} onChange={setPrefs} open={settingsOpen} onToggle={() => setSettingsOpen((o) => !o)} />
       <Logo busy={working} flash={stage === "done" && result ? `.${result.name.split(".").pop()}` : undefined} onClick={() => { if (!busy) startOver(); }} />
       <p className="sr-only" aria-live="polite">{STATUS[stage] ?? ""}</p>
       {dragging && <DropOverlay />}
@@ -253,7 +258,7 @@ export function Cnvx() {
           </div>
         )}
 
-        {stage === "options" && caps && source && <Options key={sourceKey} caps={caps} source={source} info={info} onBack={reset} onStart={start} />}
+        {stage === "options" && caps && source && <Options key={sourceKey} caps={caps} source={source} info={info} prefs={prefs} onBack={reset} onStart={start} />}
 
         {busy && <Progress stage={shownStage} pct={shownPct} name={sourceName} confirming={confirming} onCancel={cancel} />}
 
