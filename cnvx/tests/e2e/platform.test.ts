@@ -18,7 +18,7 @@ describe("capabilities", () => {
     const { status, json } = await api("/api/capabilities");
     expect(status).toBe(200);
     expect(json.extract.available).toBe(true);
-    expect(json.extract.formats).toEqual({ video: ["mp4"], audio: expect.arrayContaining(["mp3"]), image: ["jpg"] });
+    expect(json.extract.formats).toEqual({ video: ["mp4"], audio: expect.arrayContaining(["mp3"]), image: [] });
     expect(json.convert.formats.video).toContain("mp4");
     expect(json.limits).toEqual({ maxUploadMb: 100, maxDurationMin: 60, fileTtlMin: 60 });
     for (const bad of ["exe", "sh", "zip"]) expect(JSON.stringify(json.convert.extensions)).not.toContain(`"${bad}"`);

@@ -15,6 +15,7 @@ describe("probe", () => {
     expect(status).toBe(200);
     expect(json).toMatchObject({ title: "Me at the zoo", hasVideo: true, hasAudio: true });
     expect(json.duration).toBe(19);
+    expect(json.kinds).toEqual(["video", "audio"]); // a video link never offers images
   });
 });
 
@@ -38,13 +39,9 @@ describe("extract: real downloads", () => {
     expect(info.streams.map((s) => s.codec_name)).toEqual(["mp3"]);
   });
 
-  it("image -> jpeg thumbnail", async () => {
-    const { json } = await postJson("/api/extract", { url: VIDEO, kind: "image" });
-    const job = await waitForJob(json.jobId);
-    expect(job.status).toBe("done");
-    const info = await probe(await download(json.jobId, job.name));
-    expect(info.streams[0]).toMatchObject({ codec_name: "mjpeg" });
-    expect(info.streams[0]!.width).toBeGreaterThan(100);
+  it("image is refused for a video link", async () => {
+    const r = await postJson("/api/extract", { url: VIDEO, kind: "image" });
+    expect([r.status, r.json]).toEqual([400, { error: "pick video or audio." }]);
   });
 
   it("serves the file with a download header and the right type", async () => {
@@ -54,6 +51,28 @@ describe("extract: real downloads", () => {
     expect(res.headers.get("content-type")).toBe("audio/mpeg");
     expect(res.headers.get("content-disposition")).toMatch(/^attachment/);
     expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+  });
+});
+
+// Plain file links (no video site involved).
+const FILE_MP4 = "https://www.w3schools.com/html/mov_bbb.mp4";
+const FILE_MP3 = "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3";
+
+describe("extract: links that are plain files", () => {
+  it("a direct video file offers video and audio, and extracts as a playable mp4", async () => {
+    const p = await postJson("/api/probe", { url: FILE_MP4 });
+    expect(p.json).toMatchObject({ hasVideo: true, hasAudio: true, kinds: ["video", "audio"] });
+    const { json } = await postJson("/api/extract", { url: FILE_MP4, kind: "video" });
+    const job = await waitForJob(json.jobId);
+    expect(job.status).toBe("done");
+    expect((await probe(await download(json.jobId, job.name))).streams.map((s) => s.codec_type)).toContain("video");
+  });
+
+  it("a direct audio file offers audio only, and refuses video before downloading", async () => {
+    const p = await postJson("/api/probe", { url: FILE_MP3 });
+    expect(p.json).toMatchObject({ hasVideo: false, hasAudio: true, kinds: ["audio"] });
+    const r = await postJson("/api/extract", { url: FILE_MP3, kind: "video" });
+    expect([r.status, r.json]).toEqual([400, { error: "this link has no video. try audio instead." }]);
   });
 });
 
@@ -88,7 +107,7 @@ describe("extract: bad input gets a friendly error", () => {
     ["cloud metadata address", { url: "http://169.254.169.254/latest", kind: "video" }, 400, "that link can't be used."],
     ["not a url", { url: "not a url", kind: "video" }, 400, "that doesn't look like a valid link. check it and try again."],
     ["file:// link", { url: "file:///etc/passwd", kind: "video" }, 400, "that doesn't look like a valid link. check it and try again."],
-    ["unknown kind", { url: VIDEO, kind: "exe" }, 400, "pick video, audio or image."],
+    ["unknown kind", { url: VIDEO, kind: "exe" }, 400, "pick video or audio."],
     ["missing url", { kind: "video" }, 400, "that doesn't look like a valid link. check it and try again."],
   ])("%s", async (_name, body, status, message) => {
     const r = await postJson("/api/extract", body);

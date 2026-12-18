@@ -6,7 +6,7 @@ export const QUALITIES = ["best", "1080", "720", "480"] as const;
 export const EXTRACT_FORMATS: Record<ExtractKind, readonly string[]> = {
   video: ["mp4"],
   audio: ["mp3", "m4a", "opus", "wav", "flac"],
-  image: ["jpg"],
+  image: [], // no image extraction yet (not offered for video links)
 };
 
 const MIME: Record<string, string> = {
