@@ -1,7 +1,9 @@
 import asyncio
 import io
+import json
 import os
 import shutil
+import threading
 import time
 
 import pytest
@@ -167,3 +169,37 @@ def test_cleanup_removes_only_expired_jobs(clean_redis):
     asyncio.run(go())
     assert kept.exists() and fresh.exists() and not expired.exists()
     shutil.rmtree(kept), shutil.rmtree(fresh)
+
+
+def _stream(client, job_id):
+    with client.stream("GET", f"/jobs/{job_id}/events") as response:
+        assert response.headers["content-type"].startswith("text/event-stream")
+        return [
+            json.loads(line[6:])
+            for line in response.iter_lines()
+            if line.startswith("data: ")
+        ]
+
+
+def test_events_stream_follows_a_job_to_the_end(client):
+    job_id = client.post(
+        "/jobs/convert", files={"file": ("a.png", png())}, data={"target": "jpg"}
+    ).json()["id"]
+    threading.Timer(1, run_worker).start()  # finishes while the stream is open
+    events = _stream(client, job_id)
+    assert events[0]["status"] == "queued"
+    assert (events[-1]["status"], events[-1]["progress"]) == ("done", 100)
+    assert events[-1]["files"] == ["a.jpg"]
+
+
+def test_events_for_a_finished_job_send_it_once_and_close(client):
+    job_id = client.post(
+        "/jobs/convert", files={"file": ("a.png", png())}, data={"target": "jpg"}
+    ).json()["id"]
+    run_worker()
+    assert [e["status"] for e in _stream(client, job_id)] == ["done"]
+
+
+def test_events_for_unknown_job(client):
+    assert client.get("/jobs/nope/events").status_code == 404
+    assert client.get(f"/jobs/{'0' * 32}/events").status_code == 404

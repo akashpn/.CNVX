@@ -1,5 +1,6 @@
 """Submit conversion and extraction jobs, check on them, download results."""
 
+import asyncio
 import json
 import re
 import shutil
@@ -9,7 +10,7 @@ from typing import Annotated, Literal
 
 from arq import ArqRedis
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from app import config, jobs
@@ -125,6 +126,31 @@ async def _record(redis: ArqRedis, job_id: str) -> dict[str, str]:
 @api.get("/{job_id}")
 async def status(redis: Pool, job_id: str) -> Job:
     return _view(job_id, await _record(redis, job_id))
+
+
+async def _events(redis: ArqRedis, job_id: str):
+    last = None
+    while record := await jobs.get(redis, job_id):
+        job = _view(job_id, record)
+        if job != last:
+            last = job
+            yield f"data: {job.model_dump_json()}\n\n"
+        if job.status in ("done", "failed"):
+            return
+        await asyncio.sleep(
+            0.5
+        )  # shortcut: polls Redis, switch to pub/sub if many viewers
+
+
+@api.get("/{job_id}/events")
+async def events(redis: Pool, job_id: str) -> StreamingResponse:
+    """Live progress as server-sent events; ends when the job is done or failed."""
+    await _record(redis, job_id)
+    return StreamingResponse(
+        _events(redis, job_id),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @api.get("/{job_id}/files/{name:path}")
