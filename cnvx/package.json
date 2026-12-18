@@ -12,7 +12,8 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "start:all": "bash scripts/start-all.sh",
-    "test": "vitest run --reporter=dot"
+    "test": "vitest run --reporter=dot",
+    "test:e2e": "vitest run --config vitest.e2e.config.ts"
   },
   "dependencies": {
     "bullmq": "^6.7.13",
