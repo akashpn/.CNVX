@@ -23,3 +23,9 @@ Built: uploaded a video, audio, image and document and converted them to 27 form
 Concepts: streaming uploads to disk, sniffing file contents (ffprobe) instead of trusting the extension, flattening alpha onto white for jpg.
 Why this way: the upload is saved as input.<ext>, never under the user's file name, so a name like ../../x cannot escape the job folder.
 Question: why is checking a file's extension alone not enough to decide what it is?
+
+## Worker runner tests
+Built: tests for worker/run.ts, the one function that starts ffmpeg, yt-dlp and pandoc. It covers success, failure text, a missing program, timeout, cancel, and that arguments never go through a shell.
+Concepts: spawn with an argument array vs exec with a string, killing a whole process tree, AbortController.
+Why this way: spawn(cmd, args[]) means "; rm -rf" in a file name is just text. A shell would run it as a command.
+Question: why must a cancel kill the whole process tree, not just the first process?
