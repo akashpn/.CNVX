@@ -42,3 +42,10 @@ Built: tests for the health route (answers 503 in under 2s when Redis is down, n
 Concepts: SSRF through redirects, fixed-window rate limiting with a Redis counter that expires, why a health check must time out.
 Why this way: the redirect test fakes the network. Public test sites like httpbin refuse to redirect to private addresses, and a fake is repeatable and offline.
 Question: why does the rate limiter use the first address in x-forwarded-for, and what could go wrong if the server were not behind a trusted proxy?
+
+## Video links offer video and audio only
+Built: the probe now returns kinds (what a link can give). A video link offers video and audio, an audio-only link offers audio, and image is refused for video links. The extract route checks this before downloading anything.
+Found a bug: a bare video file link (a plain .mp4) was reported as having no video and no audio, because yt-dlp lists no codecs for plain files. The probe now falls back to the file extension. Also, asking for video from an mp3 link downloaded the whole file and then failed with a vague error. Now it is refused up front.
+Concepts: validating against the real content of a link before doing expensive work, failing early.
+Why this way: the route runs the probe and rejects, so the rule holds for direct API calls too, not just the buttons the UI shows.
+Question: if the probe fails (site slow or unsupported), the route still queues the job. Why not reject the request instead?

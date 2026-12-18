@@ -63,5 +63,7 @@ export interface ProbeResult {
   uploader: string | null;
   hasVideo: boolean;
   hasAudio: boolean;
+  /** What can be extracted from this link. A video link offers video and audio, never images. */
+  kinds: ExtractKind[];
   source: string;
 }
