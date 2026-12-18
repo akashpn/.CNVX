@@ -19,6 +19,7 @@ import { ffprobe, runFfmpeg } from "./ffmpeg";
 import { run } from "./run";
 import { describeFile, progressReporter } from "./shared";
 
+const BEST_HEIGHT = 1080;
 const OUTPUT_TEMPLATE = "%(title).150B [%(id)s].%(ext)s";
 const RESULT_FILE = ".result";
 
@@ -26,7 +27,8 @@ function kindArgs(data: ExtractJobData): string[] {
   const format = data.format ?? "";
   switch (data.kind) {
     case "video": {
-      const h = data.quality && data.quality !== "best" ? `[height<=${Number(data.quality)}]` : "";
+      // "best" stops at 1080p: 4K is several times the size, takes far longer to fetch, and has to be re-encoded for mp4
+      const h = `[height<=${data.quality && data.quality !== "best" ? Number(data.quality) : BEST_HEIGHT}]`;
       // among equal resolutions prefer streams the target container takes as they are
       const prefer = format === "webm" ? "res,vcodec:vp9,acodec:opus" : format === "mkv" ? "res" : "res,vcodec:h264,acodec:aac";
       return ["-f", `bv*${h}+ba/b${h}/b`, "-S", prefer, "--merge-output-format", format === "mp4" ? "mp4" : "mkv"];
@@ -63,6 +65,9 @@ export async function extract(
     ...ytdlpBaseArgs(),
     "--restrict-filenames",
     "--max-filesize", `${config.maxExtractMb}M`,
+    // several pieces at once, and smaller requests: much faster on throttled sites like YouTube
+    "--concurrent-fragments", "4",
+    "--http-chunk-size", "10M",
     "--match-filter", `duration<=?${config.maxDurationMin * 60}`,
     "-o", path.join(dir, OUTPUT_TEMPLATE),
     "--print-to-file", "after_move:filepath", resultFile,

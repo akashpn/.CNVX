@@ -101,3 +101,7 @@ Question: why do saved settings only fill in defaults and never override what th
 Built: a Dockerfile (ffmpeg, pandoc, LibreOffice, yt-dlp, gallery-dl, weasyprint), railway.json, README; a gif can now become mp4 or webm; the logo types its extensions and keeps cycling while a job runs.
 Found: this machine reports "reduce motion" to browsers, so the logo looked frozen. Reduced-motion users now get one slow swap instead of nothing. Also a Windows line-ending bug (CRLF in start-all.sh) that only showed up inside Linux; fixed with .gitattributes.
 Question: why can VP9 not encode a gif's RGB frames directly, and what does -pix_fmt yuv420p change?
+
+## Speed and size
+Measured first: a link took 4.7s extra because the page and the extract route both asked the site (now cached 10 min); webm took 30s for a 30s clip (VP9 "good" mode; now realtime mode, 6s, about 9% bigger); "best" video meant 4K VP9, which is 5x the size and gets re-encoded for mp4 (now capped at 1080p h264, no re-encode). yt-dlp also fetches 4 pieces at once.
+Question: why does capping the height make the download faster and not just smaller?

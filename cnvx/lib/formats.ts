@@ -62,7 +62,7 @@ const FFMPEG_VIDEO: Record<string, readonly string[]> = {
   mp4: [...H264_AAC, "-movflags", "+faststart"],
   mkv: H264_AAC,
   mov: [...H264_AAC, "-movflags", "+faststart"],
-  webm: ["-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-pix_fmt", "yuv420p", "-c:v", "libvpx-vp9", "-crf", "32", "-b:v", "0", "-row-mt", "1", "-deadline", "good", "-cpu-used", "4", "-c:a", "libopus", "-b:a", "128k"],
+  webm: ["-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-pix_fmt", "yuv420p", "-c:v", "libvpx-vp9", "-crf", "34", "-b:v", "0", "-row-mt", "1", "-tile-columns", "2", "-deadline", "realtime", "-cpu-used", "6", "-c:a", "libopus", "-b:a", "128k"],
   avi: ["-c:v", "mpeg4", "-q:v", "5", "-c:a", "libmp3lame", "-q:a", "4"],
   gif: ["-an", "-vf", "fps=12,scale='min(480,iw)':-2:flags=lanczos,split[a][b];[a]palettegen[p];[b][p]paletteuse"],
 };

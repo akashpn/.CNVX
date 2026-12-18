@@ -9,6 +9,11 @@ import { ytdlpBaseArgs } from "./ytdlp";
 
 export const MAX_GIF_SECONDS = 60;
 
+// The page probes a link, then the extract route probes it again: asking the site twice costs seconds.
+const CACHE_MS = 10 * 60 * 1000;
+const CACHE_MAX = 200;
+const cache = new Map<string, { at: number; result: ProbeResult }>();
+
 interface RawFormat {
   vcodec?: string | null;
   acodec?: string | null;
@@ -41,6 +46,15 @@ const has = (codec: string | null | undefined) => codec !== undefined && codec !
  * .jpg). Metadata only, nothing big is downloaded. A link that has video never offers images.
  */
 export async function probeUrl(url: URL): Promise<ProbeResult> {
+  const hit = cache.get(url.href);
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit.result;
+  const result = await probeFresh(url);
+  cache.set(url.href, { at: Date.now(), result });
+  if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value!); // oldest first
+  return result;
+}
+
+async function probeFresh(url: URL): Promise<ProbeResult> {
   let mediaError: unknown;
   let media: { result: ProbeResult; direct: boolean } | undefined;
   try {
