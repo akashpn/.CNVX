@@ -13,7 +13,7 @@ it("removes only expired uuid job folders", async () => {
   fs.mkdirSync(stray, { recursive: true });
   made.push(dir, stray);
 
-  expect(await cleanupOldFiles(Date.now())).toBe(0); // fresh: kept
+  await cleanupOldFiles(Date.now()); // other old folders may be lying around, so only check ours is kept
   expect(fs.existsSync(dir)).toBe(true);
 
   await cleanupOldFiles(Date.now() + 2 * 60 * 60 * 1000); // 2h later, past the 60 min TTL
