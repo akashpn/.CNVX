@@ -75,6 +75,8 @@ async function sniff(d: ConvertJobData, signal: AbortSignal): Promise<Probe | nu
       // video needs a picture unless only its sound is being kept
       const needsVideo = d.category === "video" && !isAudioFormat(d.format);
       if (needsVideo ? !probe.hasVideo : !probe.hasAudio) throw new AppError(MSG.fileMismatch);
+      // a still picture renamed .mp4 has a "video" stream but no duration
+      if (needsVideo && probe.duration === null) throw new AppError(MSG.fileMismatch);
       assertDuration(probe);
       return probe;
     }
