@@ -2,8 +2,12 @@ import { config, PROBE_TIMEOUT_MS } from "./config";
 import { AppError, friendlyMessage, MSG } from "./errors";
 import { run } from "../worker/run";
 import type { ExtractKind, ProbeResult } from "./types";
+import { FILE_TYPES } from "./filelink";
+import { galleryImages } from "./gallery";
 import { contentTypeOf, findImage, isMediaType } from "./imagelink";
 import { ytdlpBaseArgs } from "./ytdlp";
+
+export const MAX_GIF_SECONDS = 60;
 
 interface RawFormat {
   vcodec?: string | null;
@@ -48,6 +52,22 @@ export async function probeUrl(url: URL): Promise<ProbeResult> {
   // link's real content type decides. Pages that merely contain a video are not checked: video wins.
   const mayBePicture = !media || !(media.result.hasVideo || media.result.hasAudio) || media.direct;
   if (media && !mayBePicture) return media.result;
+  // a post or carousel: gallery-dl lists its pictures
+  // (skipped for a plain file link: gallery-dl would just list the file itself)
+  const pictures = media?.direct ? [] : await galleryImages(url.href);
+  if (pictures.length > 0) {
+    return {
+      title: fileNameOf(new URL(pictures[0]!)) ?? url.hostname,
+      thumbnail: pictures[0]!,
+      duration: null,
+      uploader: null,
+      hasVideo: false,
+      hasAudio: false,
+      kinds: ["image"],
+      count: pictures.length,
+      source: url.hostname,
+    };
+  }
   try {
     const img = await findImage(url.href, false);
     return {
@@ -61,6 +81,8 @@ export async function probeUrl(url: URL): Promise<ProbeResult> {
       source: url.hostname,
     };
   } catch (imageError) {
+    const file = await fileProbe(url);
+    if (file) return file;
     if (media && (media.result.hasVideo || media.result.hasAudio)) {
       // A plain file link: yt-dlp assumes every one is a video, even a .pdf or .json. Trust it only if the server says it is media.
       if (media.direct) {
@@ -73,6 +95,22 @@ export async function probeUrl(url: URL): Promise<ProbeResult> {
     if (mediaError && friendlyMessage(mediaError) !== MSG.generic) throw mediaError;
     throw imageError instanceof AppError ? imageError : new AppError("we couldn't find media at that link.");
   }
+}
+
+/** A plain pdf, document or sheet at the link (decided by its content type), or null. */
+async function fileProbe(url: URL): Promise<ProbeResult | null> {
+  const type = await contentTypeOf(url.href).catch(() => "");
+  if (!FILE_TYPES[type]) return null;
+  return {
+    title: fileNameOf(url) ?? url.hostname,
+    thumbnail: null,
+    duration: null,
+    uploader: null,
+    hasVideo: false,
+    hasAudio: false,
+    kinds: ["file"],
+    source: url.hostname,
+  };
 }
 
 function fileNameOf(url: URL): string | null {
@@ -110,7 +148,9 @@ async function probeMedia(url: URL): Promise<{ result: ProbeResult; direct: bool
   const fmtAudio = (f: RawFormat) => has(f.acodec) || has(f.audio_ext) || (f.vcodec == null && f.acodec == null && has(f.video_ext));
   const hasVideo = formats.length > 0 ? formats.some(fmtVideo) : fmtVideo(info);
   const hasAudio = formats.length > 0 ? formats.some(fmtAudio) : fmtAudio(info);
-  const kinds: ExtractKind[] = [...(hasVideo ? ["video" as const] : []), ...(hasAudio ? ["audio" as const] : [])];
+  // short clips (X, Reddit, Tenor gifs) can also be saved as a looping gif
+  const gif = hasVideo && info.duration !== undefined && info.duration <= MAX_GIF_SECONDS;
+  const kinds: ExtractKind[] = [...(hasVideo ? ["video" as const] : []), ...(hasAudio ? ["audio" as const] : []), ...(gif ? ["gif" as const] : [])];
 
   return {
     direct: info.direct === true,

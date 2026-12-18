@@ -33,7 +33,7 @@ export async function getCapabilities(): Promise<Capabilities> {
       continue;
     }
     if ((OFFICE_ONLY as readonly string[]).includes(ext)) {
-      documentOutputs[ext] = libreoffice ? ["pdf"] : [];
+      documentOutputs[ext] = libreoffice ? (ext === "doc" ? ["pdf", "docx", "txt"] : ["pdf"]) : [];
       continue;
     }
     const pdf = (LIBREOFFICE_PDF_INPUTS.includes(ext) && libreoffice) || (has("pandoc") && has("weasyprint"));
@@ -51,8 +51,10 @@ export async function getCapabilities(): Promise<Capabilities> {
   // yt-dlp merges video, converts audio and converts thumbnails through ffmpeg
   const ytdlp = has("yt-dlp") && ffmpeg;
   const extractFormats: Record<ExtractKind, readonly string[]> = {
-    video: ytdlp ? EXTRACT_FORMATS.video : [],
+    video: ytdlp ? EXTRACT_FORMATS.video.filter((f) => f !== "webm" || ffmpegOk("webm")) : [],
     audio: ytdlp ? EXTRACT_FORMATS.audio.filter(ffmpegOk) : [],
+    gif: ytdlp && ffmpegOk("gif") ? EXTRACT_FORMATS.gif : [],
+    file: EXTRACT_FORMATS.file, // fetched in-process, needs no tool
     image: EXTRACT_FORMATS.image, // fetched and converted with sharp, no extra tool needed
   };
 

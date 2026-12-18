@@ -177,7 +177,7 @@ export async function validateUrl(raw: unknown): Promise<URL> {
 export const EXTENSIONS: Record<Category, readonly string[]> = {
   video: ["mp4", "mkv", "webm", "mov", "avi", "m4v", "flv", "wmv", "mpg", "mpeg", "3gp"],
   audio: ["mp3", "aac", "wav", "flac", "ogg", "m4a", "opus", "wma", "aiff"],
-  image: ["jpg", "jpeg", "png", "webp", "avif", "gif", "tif", "tiff", "bmp", "heic", "heif"],
+  image: ["jpg", "jpeg", "png", "webp", "avif", "gif", "tif", "tiff", "bmp", "heic", "heif", "svg"],
   document: ["docx", "md", "html", "htm", "txt", "epub", "odt", "rtf", "doc", "ppt", "pptx", "odp", "xls", "xlsx", "ods", "pdf"],
 };
 
@@ -193,8 +193,8 @@ export function categoryForExtension(ext: string): Category | null {
 export const OUTPUT_FORMATS: Record<Category, readonly string[]> = {
   video: ["mp4", "mkv", "webm", "mov", "avi", "gif", "mp3", "aac", "wav", "flac", "ogg", "m4a", "opus"],
   audio: ["mp3", "aac", "wav", "flac", "ogg", "m4a", "opus"],
-  image: ["jpg", "png", "webp", "avif", "gif", "tiff", "bmp"],
-  document: ["pdf", "docx", "txt", "html", "epub", "md"],
+  image: ["jpg", "png", "webp", "avif", "gif", "tiff", "bmp", "pdf"],
+  document: ["pdf", "docx", "txt", "html", "epub", "md", "rtf"],
 };
 
 export function isAllowedOutput(category: Category, format: unknown): format is string {

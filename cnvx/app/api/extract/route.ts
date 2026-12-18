@@ -11,7 +11,7 @@ import { validateUrl } from "../../../lib/validate";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const KINDS: readonly ExtractKind[] = ["video", "audio", "image"];
+const KINDS: readonly ExtractKind[] = ["video", "audio", "image", "gif", "file"];
 
 export async function POST(request: Request): Promise<Response> {
   try {
@@ -20,7 +20,7 @@ export async function POST(request: Request): Promise<Response> {
     const url = await validateUrl(body.url);
 
     const kind = KINDS.find((k) => k === body.kind);
-    if (!kind) throw new AppError("pick video, audio or image.");
+    if (!kind) throw new AppError("pick what to save from this link.");
 
     const formats = EXTRACT_FORMATS[kind];
     const format = body.format === undefined ? formats[0] : formats.find((f) => f === body.format);
@@ -37,10 +37,15 @@ export async function POST(request: Request): Promise<Response> {
       if (e instanceof AppError) throw e;
       return null;
     });
-    if (kind === "image" && !info?.kinds.includes("image")) {
-      throw new AppError(info ? "this link is a video, so there are no pictures to save. try video or audio." : "there's no image at that link.");
+    // Pictures, gifs and plain files have no worker-side fallback either, so the probe must have offered them.
+    if ((kind === "image" || kind === "file" || kind === "gif") && !info?.kinds.includes(kind)) {
+      throw new AppError(
+        kind === "image" ? (info ? "this link is a video, so there are no pictures to save. try video or audio." : "there's no image at that link.")
+          : kind === "gif" ? "this link can't be saved as a gif."
+          : "there's no file at that link.",
+      );
     }
-    if (info && kind !== "image" && !info.kinds.includes(kind)) {
+    if (info && (kind === "video" || kind === "audio") && !info.kinds.includes(kind)) {
       throw new AppError(kind === "video" ? "this link has no video. try audio instead." : "this link has no audio.");
     }
 

@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { config } from "./config";
 import { run } from "../worker/run";
 
 export interface ToolStatus {
@@ -13,6 +14,7 @@ const CHECKS: ReadonlyArray<{ name: string; cmd: string; args: readonly string[]
   { name: "ffmpeg", cmd: "ffmpeg", args: ["-version"] },
   { name: "ffprobe", cmd: "ffprobe", args: ["-version"] },
   { name: "pandoc", cmd: "pandoc", args: ["--version"] },
+  { name: "gallery-dl", cmd: config.galleryDlPath, args: ["--version"] },
   { name: "weasyprint", cmd: "weasyprint", args: ["--version"] },
 ];
 
