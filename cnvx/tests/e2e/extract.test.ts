@@ -41,7 +41,7 @@ describe("extract: real downloads", () => {
 
   it("image is refused for a video link", async () => {
     const r = await postJson("/api/extract", { url: VIDEO, kind: "image" });
-    expect([r.status, r.json]).toEqual([400, { error: "pick video or audio." }]);
+    expect([r.status, r.json]).toEqual([400, { error: "this link is a video, so there are no pictures to save. try video or audio." }]);
   });
 
   it("serves the file with a download header and the right type", async () => {
@@ -107,7 +107,7 @@ describe("extract: bad input gets a friendly error", () => {
     ["cloud metadata address", { url: "http://169.254.169.254/latest", kind: "video" }, 400, "that link can't be used."],
     ["not a url", { url: "not a url", kind: "video" }, 400, "that doesn't look like a valid link. check it and try again."],
     ["file:// link", { url: "file:///etc/passwd", kind: "video" }, 400, "that doesn't look like a valid link. check it and try again."],
-    ["unknown kind", { url: VIDEO, kind: "exe" }, 400, "pick video or audio."],
+    ["unknown kind", { url: VIDEO, kind: "exe" }, 400, "pick video, audio or image."],
     ["missing url", { kind: "video" }, 400, "that doesn't look like a valid link. check it and try again."],
   ])("%s", async (_name, body, status, message) => {
     const r = await postJson("/api/extract", body);

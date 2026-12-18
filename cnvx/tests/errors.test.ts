@@ -7,6 +7,8 @@ it.each([
   ["ERROR: [youtube] x: Private video. Sign in if you've been granted access", "this one is private. only the owner can access it."],
   ["ERROR: Unsupported URL: https://example.com/", "we couldn't find media at that link."],
   ["ERROR: HTTP Error 429: Too Many Requests", "the site is limiting requests right now. try again in a few minutes."],
+  ["ERROR: [generic] x: Unable to download webpage: HTTP Error 401: Unauthorized", "this site doesn't let us fetch that link."],
+  ["HTTP Error 403: Forbidden", "this site doesn't let us fetch that link."],
   ["moov atom not found", "this file looks damaged or isn't a valid media file."],
 ])("maps %j", (raw, expected) => expect(friendlyMessage(new Error(raw))).toBe(expected));
 

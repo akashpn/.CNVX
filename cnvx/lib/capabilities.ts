@@ -53,7 +53,7 @@ export async function getCapabilities(): Promise<Capabilities> {
   const extractFormats: Record<ExtractKind, readonly string[]> = {
     video: ytdlp ? EXTRACT_FORMATS.video : [],
     audio: ytdlp ? EXTRACT_FORMATS.audio.filter(ffmpegOk) : [],
-    image: ytdlp ? EXTRACT_FORMATS.image : [],
+    image: EXTRACT_FORMATS.image, // fetched and converted with sharp, no extra tool needed
   };
 
   return {

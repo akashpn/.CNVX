@@ -77,7 +77,7 @@ export function isBlockedIp(ip: string): boolean {
 }
 
 /** Static checks plus a DNS check of one URL. Does not follow redirects. */
-async function checkUrl(raw: unknown): Promise<URL> {
+export async function checkUrl(raw: unknown): Promise<URL> {
   if (typeof raw !== "string") throw new AppError(MSG.badUrl);
   const trimmed = raw.trim();
   if (trimmed === "" || trimmed.length > MAX_URL_LENGTH) throw new AppError(MSG.badUrl);
@@ -119,7 +119,7 @@ const MAX_REDIRECTS = 5;
 const HOP_TIMEOUT_MS = 5000;
 
 /** DNS lookup for our own requests: refuses blocked addresses at connect time, so a rebinding host can't swap in a private one. */
-const guardedLookup: net.LookupFunction = (hostname, options, callback) => {
+export const guardedLookup: net.LookupFunction = (hostname, options, callback) => {
   dns.lookup(hostname, { all: true }, (err, addresses) => {
     if (err) return callback(err, "", 4);
     const bad = addresses.some((a) => isBlockedIp(a.address));
