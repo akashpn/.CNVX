@@ -44,7 +44,9 @@ export async function GET(_request: Request, ctx: Ctx): Promise<Response> {
         size: job.returnvalue.size,
       };
     } else if (state === "failed") {
-      body = { status: "error", progress: null, stage: "finishing", error: readStoredFailure(job.failedReason) };
+      // The job was loaded before it failed, so it may not have its reason yet. Read it again.
+      const reason = job.failedReason || (await getQueue().getJob(job.id!))?.failedReason;
+      body = { status: "error", progress: null, stage: "finishing", error: readStoredFailure(reason) };
     } else if (state === "active") {
       const { pct, stage } = readProgress(job.progress);
       body = { status: "processing", progress: pct, stage };
