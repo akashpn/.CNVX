@@ -31,6 +31,8 @@ Web and worker share a disk, so they run in one container. Create a Railway proj
 
 - YouTube and some other sites block datacenter IPs or ask for a login. `COOKIES_FILE` helps; keep yt-dlp current (the container updates it on boot).
 - Instagram and X posts often need a login to show more than a preview.
+- yt-dlp and gallery-dl do their own fetching, so only the first address of a link is checked for those two. A redirect to a private address would get through them. Closing this needs a network rule on the host.
+- The rate limit trusts the last `x-forwarded-for` entry, which assumes exactly one proxy in front (check this on the first deploy).
 - Links are fetched through a guard that refuses private addresses; uploads are checked by content, not just the file name.
 - Only plain files on an allowlist (pdf, office documents, txt, csv, epub) can be saved from a file link. Executables and archives are refused.
 
