@@ -18,7 +18,7 @@ describe("capabilities", () => {
     const { status, json } = await api("/api/capabilities");
     expect(status).toBe(200);
     expect(json.extract.available).toBe(true);
-    expect(json.extract.formats).toEqual({ video: ["mp4"], audio: expect.arrayContaining(["mp3"]), image: ["jpg", "png", "webp"] });
+    expect(json.extract.formats).toEqual({ video: ["mp4", "mkv", "webm"], audio: expect.arrayContaining(["mp3"]), gif: ["gif"], image: ["jpg", "png", "webp"], file: ["original"] });
     expect(json.convert.formats.video).toContain("mp4");
     expect(json.limits).toEqual({ maxUploadMb: 100, maxDurationMin: 60, fileTtlMin: 60 });
     for (const bad of ["exe", "sh", "zip"]) expect(JSON.stringify(json.convert.extensions)).not.toContain(`"${bad}"`);
@@ -54,8 +54,8 @@ describe("rate limit (real Redis)", () => {
     await expect(enforceRateLimit(req(fresh()))).resolves.toBeUndefined();
   });
 
-  it("uses the first address in x-forwarded-for (the real client behind the proxy)", () => {
-    expect(clientIp(req("198.51.100.7, 10.0.0.1, 10.0.0.2"))).toBe("198.51.100.7");
+  it("uses the last address in x-forwarded-for, so a caller can't spoof it", () => {
+    expect(clientIp(req("198.51.100.7, 10.0.0.1, 10.0.0.2"))).toBe("10.0.0.2");
     expect(clientIp(new Request("http://x/"))).toBe("unknown");
   });
 

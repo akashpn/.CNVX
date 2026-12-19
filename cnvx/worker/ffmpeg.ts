@@ -5,7 +5,9 @@ import { run } from "./run";
 
 // Media files can contain playlists that point at other files or urls. Input is
 // restricted to plain local files so an upload can't make ffmpeg read or fetch anything else.
-const INPUT_GUARD = ["-protocol_whitelist", "file"] as const;
+// The demuxer list keeps out hls, concat and dash: a playlist renamed to .mp4 could otherwise read local files.
+const DEMUXERS = "mov,matroska,avi,flv,asf,mpeg,mpegts,mp3,aac,wav,flac,ogg,aiff,gif,image2,png_pipe,jpeg_pipe,webp_pipe,bmp_pipe,tiff_pipe";
+export const INPUT_GUARD = ["-protocol_whitelist", "file", "-format_whitelist", DEMUXERS] as const;
 
 export interface Probe {
   duration: number | null;

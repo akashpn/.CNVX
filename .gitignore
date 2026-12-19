@@ -1,1 +1,6 @@
 .env*.local
+
+tmp/
+settings.json
+.mcp.json
+cookies*.txt

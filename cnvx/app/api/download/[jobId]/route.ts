@@ -36,6 +36,9 @@ export async function GET(
         "Content-Length": String(size),
         "Content-Disposition": `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(result.name)}`,
         "Cache-Control": "no-store",
+        // if anything ever shows a downloaded .html or .svg inline, its scripts still can't run
+        "Content-Security-Policy": "sandbox",
+        "X-Content-Type-Options": "nosniff",
       },
     });
   } catch (err) {

@@ -5,6 +5,14 @@ import { cookieArgs } from "./ytdlp";
 
 export const MAX_GALLERY_IMAGES = 50;
 
+// gallery-dl also "works" on ordinary pages, where it returns every icon. Only ask it about post sites.
+const GALLERY_HOSTS = ["x.com", "twitter.com", "instagram.com", "reddit.com", "redd.it", "pinterest.com", "pin.it", "tumblr.com", "imgur.com", "flickr.com"];
+
+export function isGalleryLink(link: string): boolean {
+  const host = new URL(link).hostname.toLowerCase();
+  return GALLERY_HOSTS.some((h) => host === h || host.endsWith(`.${h}`));
+}
+
 /** Direct addresses in gallery-dl's list-only output: one per line, anything else (notes, errors) is ignored. */
 export function parseGalleryOutput(out: string): string[] {
   const urls = out
@@ -20,6 +28,7 @@ export function parseGalleryOutput(out: string): string[] {
  * Empty when gallery-dl is not installed or has nothing for this link.
  */
 export async function galleryImages(link: string): Promise<string[]> {
+  if (!isGalleryLink(link)) return [];
   if (!(await detectTools()).some((t) => t.name === "gallery-dl" && t.available)) return [];
   try {
     const { stdout } = await run({

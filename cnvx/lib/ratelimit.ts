@@ -2,10 +2,13 @@ import { config } from "./config";
 import { AppError, MSG } from "./errors";
 import { getRedis } from "./redis";
 
-/** First hop of x-forwarded-for (Railway sits behind a proxy), or "unknown". */
+/**
+ * The address the proxy in front of us saw: the LAST x-forwarded-for entry. Earlier
+ * entries are whatever the caller sent, so trusting them would let anyone dodge the limit.
+ */
 export function clientIp(request: Request): string {
-  const first = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return first || "unknown";
+  const last = request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim();
+  return last || "unknown";
 }
 
 /** Fixed window of one minute per IP. Throws a 429 with Retry-After when exceeded. */

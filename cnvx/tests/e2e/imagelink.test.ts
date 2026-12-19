@@ -66,12 +66,19 @@ describe("video and audio links never offer pictures", () => {
   });
 });
 
+describe("plain file links", () => {
+  it.each(["https://httpbin.org/robots.txt", "https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf"])("%s is offered as a file, not as media", async (url) => {
+    const r = await postJson("/api/probe", { url });
+    expect(r.json).toMatchObject({ kinds: ["file"], hasVideo: false, hasAudio: false });
+  });
+});
+
 describe("links with nothing to fetch", () => {
   it("a page with no picture and no media", async () => {
     expect((await postJson("/api/probe", { url: "https://example.com/" })).json).toEqual({ error: "we couldn't find media at that link." });
     expect((await postJson("/api/extract", { url: "https://example.com/", kind: "image" })).json).toEqual({ error: "there's no image at that link." });
   });
-  it.each(["https://httpbin.org/json", "https://httpbin.org/robots.txt"])("a plain %s file is not offered as video or audio", async (url) => {
+  it.each(["https://httpbin.org/json"])("a plain %s file is not offered as video or audio", async (url) => {
     const r = await postJson("/api/probe", { url });
     expect([r.status, r.json]).toEqual([400, { error: "we couldn't find media at that link." }]);
   });
