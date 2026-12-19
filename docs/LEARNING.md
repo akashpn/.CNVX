@@ -105,3 +105,10 @@ Question: why can VP9 not encode a gif's RGB frames directly, and what does -pix
 ## Speed and size
 Measured first: a link took 4.7s extra because the page and the extract route both asked the site (now cached 10 min); webm took 30s for a 30s clip (VP9 "good" mode; now realtime mode, 6s, about 9% bigger); "best" video meant 4K VP9, which is 5x the size and gets re-encoded for mp4 (now capped at 1080p h264, no re-encode). yt-dlp also fetches 4 pieces at once.
 Question: why does capping the height make the download faster and not just smaller?
+
+## Hardening pass (audit fixes)
+
+- Built: gallery-dl only for post sites, memory cap on galleries, spoof-proof client ip, ffmpeg demuxer list, locked-down LibreOffice, sandboxed downloads, non-root container, HEIC in Docker (heif-convert).
+- Concepts: trusting only the proxy's x-forwarded-for entry; allowlisting parsers, not just protocols; a test is only proof if it fails without the fix.
+- Why: a demuxer allowlist over per-extension rules, one line that also covers files whose name lies.
+- Question: why is the FIRST x-forwarded-for value the wrong one to rate-limit on?

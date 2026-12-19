@@ -8,7 +8,7 @@ import { findSoffice } from "../lib/tools";
 import { ensureJobDir, extensionOf, isInside, jobDir, sanitizeFilename } from "../lib/files";
 import { copyArgs, ffmpegOutputArgs, GIF_VIDEO_OUTPUTS, isAudioFormat, LIBREOFFICE_PDF_INPUTS, OFFICE_ONLY, PDF_IMAGE_FORMATS, pandocArgs } from "../lib/formats";
 import type { Category, ConvertJobData, JobProgress, JobResult } from "../lib/types";
-import { assertDuration, ffprobe, runFfmpeg, type Probe } from "./ffmpeg";
+import { assertDuration, ffprobe, INPUT_GUARD, runFfmpeg, type Probe } from "./ffmpeg";
 import { officeToPdf } from "./office";
 import { pdfToImages } from "./pdf";
 import { run } from "./run";
@@ -64,7 +64,7 @@ const HEIF_BRANDS = ["heic", "heix", "hevc", "hevx", "heim", "heis", "mif1", "ms
 async function heicPixels(file: string, signal: AbortSignal): Promise<number> {
   const { stdout } = await run({
     cmd: "ffprobe",
-    args: ["-protocol_whitelist", "file", "-v", "error", "-show_entries", "stream=width,height:stream_group=index,type:stream_group_components", "-of", "default=nw=1", file],
+    args: [...INPUT_GUARD, "-v", "error", "-show_entries", "stream=width,height:stream_group=index,type:stream_group_components", "-of", "default=nw=1", file],
     timeoutMs: 30_000,
     signal,
   });
@@ -145,6 +145,22 @@ async function convertMedia(d: ConvertJobData, probe: Probe, output: string, rep
 }
 
 /** Sharp has no bmp codec, so bmp goes through ffmpeg on the way in and out. */
+/**
+ * iPhone photos are a grid of tiles. libheif's heif-convert puts them together; the ffmpeg in
+ * the container would return a single tile. Without it (Windows dev), a newer ffmpeg does the job.
+ */
+async function decodeHeic(input: string, output: string, signal: AbortSignal): Promise<void> {
+  try {
+    await run({ cmd: "heif-convert", args: [input, output], signal });
+  } catch (err) {
+    if (!/is not installed/.test((err as Error).message)) throw err;
+    return ffmpegImage(input, output, signal);
+  }
+  // a file holding several pictures comes out as name-1, name-2...: keep the first
+  const first = output.replace(/\.png$/, "-1.png");
+  if (fs.existsSync(first)) await fs.promises.rename(first, output);
+}
+
 async function ffmpegImage(input: string, output: string, signal: AbortSignal): Promise<void> {
   await runFfmpeg({ input, outputArgs: ["-frames:v", "1"], output, duration: null, report: () => {}, signal });
 }
@@ -158,9 +174,11 @@ async function convertImage(d: ConvertJobData, dir: string, output: string, repo
     return;
   }
   let source = d.inputPath;
-  if (extensionOf(source) === "bmp" || (await isHeicContent(source))) { // sharp cannot read these; ffmpeg can
+  const heic = await isHeicContent(source);
+  if (extensionOf(source) === "bmp" || heic) { // sharp cannot read these
     source = path.join(dir, "decoded.png");
-    await ffmpegImage(d.inputPath, source, signal);
+    if (heic) await decodeHeic(d.inputPath, source, signal);
+    else await ffmpegImage(d.inputPath, source, signal);
   }
 
   const inExt = extensionOf(source);
