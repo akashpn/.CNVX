@@ -162,14 +162,20 @@ async function toFormat(body: Buffer, format: string): Promise<Buffer> {
 /** Save a post's pictures: one picture as a file, several as a zip. Null if none of the addresses was a readable picture. */
 async function extractGallery(urls: string[], format: string, dir: string, report: (p: JobProgress) => void): Promise<JobResult | null> {
   const limit = config.maxExtractMb * 1024 * 1024;
+  // converted pictures and the zip live in memory, so their total is capped (a png can be far bigger than its jpg)
+  const memoryCap = config.maxUploadMb * 1024 * 1024;
   let total = 0;
+  let held = 0;
   const files: Record<string, Uint8Array> = {};
   for (const [i, link] of urls.entries()) {
     report({ pct: (i / urls.length) * 95, stage: "downloading" });
     try {
       const got = await safeGet(link, (t) => (t.startsWith("image/") ? limit - total : null));
       total += got.body.length;
-      files[`${String(Object.keys(files).length + 1).padStart(2, "0")}.${format}`] = await toFormat(got.body, format);
+      const picture = await toFormat(got.body, format);
+      held += picture.length;
+      if (held > memoryCap) throw new AppError("this is larger than we allow.");
+      files[`${String(Object.keys(files).length + 1).padStart(2, "0")}.${format}`] = picture;
     } catch (err) {
       // this one was not a usable picture: skip it, keep the rest
       if (err instanceof AppError && /larger than we allow/.test(err.message)) throw err;

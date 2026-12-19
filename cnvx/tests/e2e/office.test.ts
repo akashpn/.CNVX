@@ -19,9 +19,10 @@ async function toPdf(file: string, as = path.basename(file)) {
 }
 
 describe("capabilities", () => {
-  it("offers pdf for every office type, and only pdf for slides, sheets and old .doc", async () => {
+  it("offers pdf for every office type, and only pdf for slides and sheets", async () => {
     const outs = (await api("/api/capabilities")).json.convert.documentOutputs as Record<string, string[]>;
-    for (const ext of ["doc", "ppt", "pptx", "odp", "xls", "xlsx", "ods"]) expect(outs[ext]).toEqual(["pdf"]);
+    for (const ext of ["ppt", "pptx", "odp", "xls", "xlsx", "ods"]) expect(outs[ext]).toEqual(["pdf"]);
+    expect(outs.doc).toEqual(["pdf", "docx", "txt"]);
     for (const ext of ["docx", "odt", "rtf", "txt"]) expect(outs[ext]).toContain("pdf");
   });
 });

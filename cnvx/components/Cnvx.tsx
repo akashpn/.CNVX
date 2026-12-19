@@ -182,7 +182,9 @@ export function Cnvx() {
       if (busy) return; // a running job can't be swapped out
       const file = e.clipboardData?.files[0];
       if (file) { e.preventDefault(); startFile(file); return; }
-      const url = asUrl(e.clipboardData?.getData("text") ?? "");
+      // a paste anywhere must look like a full link: "report.pdf" is a file name, not a site
+      const text = e.clipboardData?.getData("text") ?? "";
+      const url = /^\s*https?:\/\//i.test(text) ? asUrl(text) : null;
       if (url) { e.preventDefault(); startUrl(url); }
     };
     const onKey = (e: KeyboardEvent) => {

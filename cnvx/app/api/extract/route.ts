@@ -49,6 +49,9 @@ export async function POST(request: Request): Promise<Response> {
       throw new AppError(kind === "video" ? "this link has no video. try audio instead." : "this link has no audio.");
     }
 
+    // the user cancelled while we were checking the link: don't start a job nobody will collect
+    if (request.signal.aborted) return new Response(null, { status: 499 });
+
     await assertQueueCapacity();
     const jobId = newJobId();
     await getQueue().add(

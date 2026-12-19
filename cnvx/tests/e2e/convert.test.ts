@@ -94,7 +94,13 @@ describe("image -> every offered output", () => {
     expect([meta.width, meta.height]).toEqual([320, 240]);
   });
   it("the matrix covers every output the server offers", () => {
-    expect(Object.keys(want).sort()).toEqual([...caps.convert.formats.image!].sort());
+    expect([...Object.keys(want), "pdf"].sort()).toEqual([...caps.convert.formats.image!].sort());
+  });
+  it("i.png -> pdf is a real pdf", async () => {
+    expect(fs.readFileSync(await convert("i.png", "pdf")).subarray(0, 5).toString()).toBe("%PDF-");
+  });
+  it("i.gif -> mp4 is a playable video", async () => {
+    expect(await codecs(await convert("i.gif", "mp4"))).toEqual(["h264"]);
   });
   it.each(["jpg", "webp", "gif", "bmp", "tiff", "avif"])("accepts a .%s upload", async (ext) => {
     expect((await sharp(await convert(`i.${ext}`, "png")).metadata()).format).toBe("png");
@@ -122,7 +128,7 @@ describe("document -> every offered output", () => {
     expect(await sh("pandoc", [out, "-t", "plain"])).toContain("Hello world");
   });
   it("the matrix covers every output the server offers", () => {
-    expect([...caps.convert.formats.document!].sort()).toEqual(["docx", "epub", "html", "md", "pdf", "txt"]); // pdf comes from LibreOffice
+    expect([...caps.convert.formats.document!].sort()).toEqual(["docx", "epub", "html", "md", "pdf", "rtf", "txt"]); // pdf comes from LibreOffice
   });
   it.each(["docx", "html", "txt", "epub", "odt", "rtf"])("accepts a .%s upload", async (ext) => {
     expect(text(await convert(`d.${ext}`, "txt"))).toContain("Hello");

@@ -15,7 +15,7 @@ describe("probe", () => {
     expect(status).toBe(200);
     expect(json).toMatchObject({ title: "Me at the zoo", hasVideo: true, hasAudio: true });
     expect(json.duration).toBe(19);
-    expect(json.kinds).toEqual(["video", "audio"]); // a video link never offers images
+    expect(json.kinds).toEqual(["video", "audio", "gif"]); // short clips can be gifs; a video link never offers images
   });
 });
 
@@ -107,7 +107,7 @@ describe("extract: bad input gets a friendly error", () => {
     ["cloud metadata address", { url: "http://169.254.169.254/latest", kind: "video" }, 400, "that link can't be used."],
     ["not a url", { url: "not a url", kind: "video" }, 400, "that doesn't look like a valid link. check it and try again."],
     ["file:// link", { url: "file:///etc/passwd", kind: "video" }, 400, "that doesn't look like a valid link. check it and try again."],
-    ["unknown kind", { url: VIDEO, kind: "exe" }, 400, "pick video, audio or image."],
+    ["unknown kind", { url: VIDEO, kind: "exe" }, 400, "pick what to save from this link."],
     ["missing url", { kind: "video" }, 400, "that doesn't look like a valid link. check it and try again."],
   ])("%s", async (_name, body, status, message) => {
     const r = await postJson("/api/extract", body);
