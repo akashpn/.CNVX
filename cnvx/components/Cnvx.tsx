@@ -234,18 +234,18 @@ export function Cnvx() {
   const shownPct = stage === "uploading" ? uploadPct : (status?.progress ?? null);
 
   return (
-    <main className={`relative mx-auto flex min-h-dvh w-full max-w-130 flex-col px-6 pb-8 [container-type:inline-size] ${stage === "idle" ? "is-idle" : ""}`}>
+    <main className={`relative mx-auto flex min-h-dvh w-full max-w-130 flex-col px-6 pb-8 short:pb-3 [container-type:inline-size] ${stage === "idle" ? "is-idle" : ""}`}>
       <Settings caps={caps} prefs={prefs} onChange={setPrefs} open={settingsOpen} onToggle={() => setSettingsOpen((o) => !o)} />
       <Logo busy={working} idle={stage === "idle"} flash={stage === "done" && result ? `.${result.name.split(".").pop()}` : undefined} onClick={() => { if (!busy) startOver(); }} />
       <p className="sr-only" aria-live="polite">{STATUS[stage] ?? ""}</p>
       {dragging && <DropOverlay />}
 
-      <div key={stage === "uploading" ? "processing" : stage} className={`rise ${stage === "idle" ? "mt-[calc(22dvh+96px)]" : "mt-20"}`}>
+      <div key={stage === "uploading" ? "processing" : stage} className={`rise ${stage === "idle" ? "mt-[calc(var(--top)+6rem)] short:mt-20" : "mt-20"}`}>
         {stage === "idle" && (
           <>
             <p className="mb-6 text-center text-sm text-g1">save media from any link, or convert any file.</p>
             <Input value={text} onChange={(v) => { setText(v); setProblem(""); }} onSubmit={submitText} onFile={startFile} problem={problem} />
-            <div className={`mt-8 space-y-1 text-xs text-g3 ${caps ? "fade" : "opacity-0"}`}>
+            <div className={`mt-8 short:mt-2 space-y-1 text-xs text-g3 ${caps ? "fade" : "opacity-0"}`}>
               <p>link → {caps ? linkCapabilities(caps).join(", ") : "…"}</p>
               <p>file → {caps ? fileCapabilities(caps).join(", ") : "…"}</p>
             </div>
@@ -269,7 +269,7 @@ export function Cnvx() {
         {stage === "error" && <Fail message={message} onRetry={failedAt === "job" && source ? () => setStage("options") : reset} />}
       </div>
 
-      <p className="mt-auto pt-12 text-xs text-g3">{caps ? `files are deleted after ${ttlText(caps.limits.fileTtlMin)}.` : "\u00a0"}</p>
+      <p className="mt-auto pt-12 short:pt-4 text-xs text-g3">{caps ? `files are deleted after ${ttlText(caps.limits.fileTtlMin)}.` : "\u00a0"}</p>
     </main>
   );
 }

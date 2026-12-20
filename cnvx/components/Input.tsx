@@ -2,11 +2,14 @@
 
 import { useRef, useSyncExternalStore } from "react";
 
-const NARROW = "(max-width: 420px)";
+// the longest line that fits beside the button at this width
+const placeholderFor = () =>
+  window.matchMedia("(max-width: 359px)").matches ? "paste a link"
+    : window.matchMedia("(max-width: 420px)").matches ? "paste a link or file"
+      : "paste a link or drop a file here";
 const subscribe = (cb: () => void) => {
-  const m = window.matchMedia(NARROW);
-  m.addEventListener("change", cb);
-  return () => m.removeEventListener("change", cb);
+  window.addEventListener("resize", cb);
+  return () => window.removeEventListener("resize", cb);
 };
 
 export function Input({ value, onChange, onSubmit, onFile, problem }: {
@@ -17,8 +20,7 @@ export function Input({ value, onChange, onSubmit, onFile, problem }: {
   problem: string;
 }) {
   const picker = useRef<HTMLInputElement>(null);
-  // the full line does not fit beside the button on a phone
-  const narrow = useSyncExternalStore(subscribe, () => window.matchMedia(NARROW).matches, () => false);
+  const placeholder = useSyncExternalStore(subscribe, placeholderFor, () => "paste a link or drop a file here");
   return (
     <form onSubmit={(e) => { e.preventDefault(); onSubmit(); }}>
       <div className="flex border border-line focus-within:border-g3">
@@ -28,8 +30,8 @@ export function Input({ value, onChange, onSubmit, onFile, problem }: {
           onChange={(e) => onChange(e.target.value)}
           aria-label="link"
           aria-invalid={!!problem}
-          placeholder={narrow ? "paste a link or file" :"paste a link or drop a file here"}
-          className="h-11 min-w-0 flex-1 bg-transparent px-3 text-sm outline-none"
+          placeholder={placeholder}
+          className="h-11 min-w-0 flex-1 bg-transparent px-3 text-sm outline-none placeholder:text-sm pointer-coarse:text-base"
           autoComplete="off"
           spellCheck={false}
         />

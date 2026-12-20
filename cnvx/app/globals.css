@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant short (@media (max-height: 500px));
+
 @theme inline {
   --font-mono: var(--font-plex), ui-monospace, monospace;
   --color-bg: #0a0a0a;
@@ -12,6 +14,12 @@
 }
 
 html { background: var(--color-bg); color: var(--color-fg); }
+/* large monitors: everything is sized in rem, so the whole column scales from here */
+@media (min-width: 1800px) and (min-height: 950px) { html { font-size: 112.5%; } }
+@media (min-width: 2400px) and (min-height: 1200px) { html { font-size: 125%; } }
+/* space above the logo; short screens (a phone held sideways) give most of it up */
+:root { --top: 22dvh; }
+@media (max-height: 500px) { :root { --top: 0px; } }
 body { font-family: var(--font-mono); font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
 * { border-radius: 0 !important; }
 ::placeholder { color: var(--color-g3); opacity: 1; }
@@ -19,9 +27,9 @@ body { font-family: var(--font-mono); font-variant-numeric: tabular-nums; -webki
 ::selection { background: var(--color-fg); color: var(--color-bg); }
 
 /* logo: top-left by default, centred and larger on idle. transform only. */
-.logo { position: absolute; left: 24px; top: 12px; width: 6ch; min-height: 44px; display: flex; align-items: center; font-size: 20px; font-weight: 500;
+.logo { position: absolute; left: 1.5rem; top: 0.75rem; width: 6ch; min-height: 2.75rem; display: flex; align-items: center; font-size: 1.25rem; font-weight: 500;
   transform-origin: 0 0; transition: transform 180ms ease-out; }
-.is-idle .logo { transform: translate(calc(50cqw - 5.25ch), 22dvh) scale(1.75); }
+.is-idle .logo { transform: translate(calc(50cqw - 5.25ch), var(--top)) scale(1.75); }
 
 .rise { animation: rise 180ms ease-out both; }
 @keyframes rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }

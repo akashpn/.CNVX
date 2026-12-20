@@ -112,3 +112,9 @@ Question: why does capping the height make the download faster and not just smal
 - Concepts: trusting only the proxy's x-forwarded-for entry; allowlisting parsers, not just protocols; a test is only proof if it fails without the fix.
 - Why: a demuxer allowlist over per-extension rules, one line that also covers files whose name lies.
 - Question: why is the FIRST x-forwarded-for value the wrong one to rate-limit on?
+
+## Screen layouts and pre-deploy check
+- Built: fits 320px phones to 2560px monitors, sideways phones included; Docker image tested end to end.
+- Concepts: rem scaling from the root font size, `max-height` and `pointer: coarse` media queries.
+- Why: growing the root font size, not CSS `zoom`, because `zoom` also scales `dvh` heights and causes scrolling.
+- Question: why does the link box use 16px text on touch screens but 14px on a laptop?
