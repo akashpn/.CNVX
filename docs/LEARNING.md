@@ -118,3 +118,9 @@ Question: why does capping the height make the download faster and not just smal
 - Concepts: rem scaling from the root font size, `max-height` and `pointer: coarse` media queries.
 - Why: growing the root font size, not CSS `zoom`, because `zoom` also scales `dvh` heights and causes scrolling.
 - Question: why does the link box use 16px text on touch screens but 14px on a laptop?
+
+## Deploy to Azure (cnvx.app)
+Built: GitHub Actions builds the image into Azure Container Registry; Container Apps runs it as one replica with Upstash Redis; cnvx.app has a managed certificate. Also: gif for links with unknown length, per-visitor job cap, CSP/HSTS, Redis password hidden from child tools.
+Concepts: container registry vs running app, DNS A/CNAME/TXT records, why datacenter IPs get blocked by YouTube.
+Why this way: Actions builds the image because student accounts block Azure's own cloud builds; the alternative was building locally and pushing.
+Question: why must this app stay at one replica, and what would you change to run two?
