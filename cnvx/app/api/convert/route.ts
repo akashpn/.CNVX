@@ -8,7 +8,7 @@ import { AppError, MSG } from "../../../lib/errors";
 import { ensureJobDir, extensionOf, jobDir, newJobId, sanitizeFilename } from "../../../lib/files";
 import { errorResponse } from "../../../lib/http";
 import { assertQueueCapacity, getQueue } from "../../../lib/queue";
-import { enforceRateLimit } from "../../../lib/ratelimit";
+import { enforceJobQuota, enforceRateLimit } from "../../../lib/ratelimit";
 import { getCapabilities } from "../../../lib/capabilities";
 import type { Category } from "../../../lib/types";
 import { categoryForExtension, isAllowedOutput } from "../../../lib/validate";
@@ -97,6 +97,7 @@ export async function POST(request: Request): Promise<Response> {
       throw new AppError(MSG.tooLarge(config.maxUploadMb), 413);
     }
     await assertQueueCapacity();
+    await enforceJobQuota(request);
     if (activeUploads >= MAX_CONCURRENT_UPLOADS) throw new AppError(MSG.busy, 503, 30);
     activeUploads++;
     counted = true;

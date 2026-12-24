@@ -19,6 +19,7 @@ export const MSG = {
   tooLarge: (mb: number) => `this file is too large. the limit is ${mb} mb.`,
   rateLimited: "too many requests. wait a moment and try again.",
   busy: "we're busy right now. try again in a minute.",
+  tooManyJobs: "that's a lot of jobs from one place. wait a few minutes and try again.",
   notFound: "this file isn't available. it may have expired.",
   tooLong: (min: number) => `this is longer than we allow. the limit is ${min} minutes.`,
   outputTooLarge: "the result would be larger than we allow. try a shorter or smaller file.",

@@ -20,6 +20,7 @@ export const config = {
   fileTtlMin: int("FILE_TTL_MIN", 60),
   workerConcurrency: int("WORKER_CONCURRENCY", 2),
   rateLimitPerMin: int("RATE_LIMIT_PER_MIN", 10),
+  jobsPer10Min: int("JOBS_PER_10_MIN", 6),
   cookiesFile: str("COOKIES_FILE"),
   galleryDlPath: str("GALLERY_DL_PATH") ?? "gallery-dl",
   port: int("PORT", 3000),

@@ -11,6 +11,16 @@ export function clientIp(request: Request): string {
   return last || "unknown";
 }
 
+/** One visitor can start only a few jobs per 10 minutes, so nobody can fill the queue alone. */
+export async function enforceJobQuota(request: Request): Promise<void> {
+  const now = Date.now();
+  const key = `cnvx:jobs:${clientIp(request)}:${Math.floor(now / 600_000)}`;
+  const results = await getRedis().multi().incr(key).expire(key, 1200).exec();
+  if (Number(results?.[0]?.[1]) > config.jobsPer10Min) {
+    throw new AppError(MSG.tooManyJobs, 429, 600 - Math.floor((now / 1000) % 600));
+  }
+}
+
 /** Fixed window of one minute per IP. Throws a 429 with Retry-After when exceeded. */
 export async function enforceRateLimit(request: Request): Promise<void> {
   const now = Date.now();

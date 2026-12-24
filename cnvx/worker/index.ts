@@ -83,6 +83,9 @@ async function main(): Promise<void> {
   const worker = new Worker<JobData, JobResult>(QUEUE_NAME, processJob, {
     connection: redisConnection,
     concurrency: config.workerConcurrency,
+    // Fewer idle round trips: Upstash's free plan counts every Redis command.
+    drainDelay: 30,
+    stalledInterval: 60_000,
   });
   // Job ids only. URLs and file contents are never logged.
   worker.on("completed", (job) => log(`job ${job.id} completed`));

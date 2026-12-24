@@ -21,7 +21,7 @@ Checks: `npm test`, `npx tsc --noEmit`, `npm run lint`, `npm run test:e2e` (need
 
 ## Settings (environment)
 
-`REDIS_URL`, `MAX_UPLOAD_MB` (100), `MAX_EXTRACT_MB` (500), `MAX_DURATION_MIN` (60), `FILE_TTL_MIN` (60), `WORKER_CONCURRENCY` (2), `RATE_LIMIT_PER_MIN` (10), `COOKIES_FILE` (optional cookies.txt for sites that need a login), `GALLERY_DL_PATH` (if gallery-dl is not on PATH), `SOFFICE_PATH`, `PORT`.
+`REDIS_URL`, `MAX_UPLOAD_MB` (100), `MAX_EXTRACT_MB` (500), `MAX_DURATION_MIN` (60), `FILE_TTL_MIN` (60), `WORKER_CONCURRENCY` (2), `RATE_LIMIT_PER_MIN` (10), `JOBS_PER_10_MIN` (6, jobs one visitor may start per 10 minutes; raise it when running the e2e suite), `COOKIES_FILE` (optional cookies.txt for sites that need a login), `GALLERY_DL_PATH` (if gallery-dl is not on PATH), `SOFFICE_PATH`, `PORT`.
 
 ## Deploy (Railway)
 
