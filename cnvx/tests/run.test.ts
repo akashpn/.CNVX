@@ -45,3 +45,12 @@ it("splits progress lines on \\n, \\r\\n and \\r", async () => {
   await node("process.stdout.write('a\\rb\\r\\nc\\nd')", { onLine: (l) => lines.push(l) });
   expect(lines).toEqual(["a", "b", "c", "d"]);
 });
+
+it("does not pass REDIS_URL to child processes", async () => {
+  process.env.REDIS_URL = "redis://secret";
+  try {
+    expect((await node("console.log(process.env.REDIS_URL ?? 'unset')")).stdout.trim()).toBe("unset");
+  } finally {
+    delete process.env.REDIS_URL;
+  }
+});

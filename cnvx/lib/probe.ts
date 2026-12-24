@@ -9,6 +9,11 @@ import { ytdlpBaseArgs } from "./ytdlp";
 
 export const MAX_GIF_SECONDS = 60;
 
+/** A clip can be a gif if it has video and is short. Unknown length is allowed: the worker measures the real one. */
+export function canBeGif(hasVideo: boolean, duration: number | null | undefined): boolean {
+  return hasVideo && (duration == null || duration <= MAX_GIF_SECONDS);
+}
+
 // The page probes a link, then the extract route probes it again: asking the site twice costs seconds.
 const CACHE_MS = 10 * 60 * 1000;
 const CACHE_MAX = 200;
@@ -163,7 +168,7 @@ async function probeMedia(url: URL): Promise<{ result: ProbeResult; direct: bool
   const hasVideo = formats.length > 0 ? formats.some(fmtVideo) : fmtVideo(info);
   const hasAudio = formats.length > 0 ? formats.some(fmtAudio) : fmtAudio(info);
   // short clips (X, Reddit, Tenor gifs) can also be saved as a looping gif
-  const gif = hasVideo && info.duration !== undefined && info.duration <= MAX_GIF_SECONDS;
+  const gif = canBeGif(hasVideo, info.duration);
   const kinds: ExtractKind[] = [...(hasVideo ? ["video" as const] : []), ...(hasAudio ? ["audio" as const] : []), ...(gif ? ["gif" as const] : [])];
 
   return {

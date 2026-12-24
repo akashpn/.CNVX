@@ -65,8 +65,12 @@ export function run(options: RunOptions): Promise<RunResult> {
       return;
     }
 
+    // Tools that parse untrusted files must not inherit the queue password.
+    const childEnv = { ...process.env };
+    delete childEnv.REDIS_URL;
     const child = spawn(cmd, [...args], {
       cwd,
+      env: childEnv,
       stdio: ["ignore", "pipe", "pipe"],
       detached: !isWindows, // own process group so the whole tree can be killed
       windowsHide: true,
