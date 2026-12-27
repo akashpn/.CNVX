@@ -22,6 +22,17 @@ export function parseGalleryOutput(out: string): string[] {
   return [...new Set(urls)].slice(0, MAX_GALLERY_IMAGES);
 }
 
+export const isVideoFile = (link: string) => /\.(mp4|webm|mov|m4v|m3u8)$/i.test(new URL(link).pathname);
+
+/** Is this post a video or gif? Then its pictures are only preview frames, and must not be offered as photos. */
+export function isVideoPost(link: URL, found: string[]): boolean {
+  const host = link.hostname.toLowerCase().replace(/^www\./, "");
+  if (host === "v.redd.it") return true;
+  if (host === "instagram.com" && /^\/(reels?|tv)\//.test(link.pathname)) return true;
+  // X names its preview frames; a list with nothing but video files has no photos either
+  return found.length > 0 && found.every((u) => isVideoFile(u) || /\/(ext_tw_video_thumb|amplify_video_thumb|tweet_video_thumb)\//.test(u));
+}
+
 /**
  * The pictures of a post or carousel (X, Instagram, Reddit...). gallery-dl only lists
  * the addresses; we download them ourselves so every fetch goes through the private-address guard.

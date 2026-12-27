@@ -3,7 +3,7 @@ import { AppError, friendlyMessage, MSG } from "./errors";
 import { run } from "../worker/run";
 import type { ExtractKind, ProbeResult } from "./types";
 import { FILE_TYPES } from "./filelink";
-import { galleryImages } from "./gallery";
+import { galleryImages, isVideoFile, isVideoPost } from "./gallery";
 import { contentTypeOf, findImage, isMediaType } from "./imagelink";
 import { ytdlpBaseArgs } from "./ytdlp";
 
@@ -73,7 +73,9 @@ async function probeFresh(url: URL): Promise<ProbeResult> {
   if (media && !mayBePicture) return media.result;
   // a post or carousel: gallery-dl lists its pictures
   // (skipped for a plain file link: gallery-dl would just list the file itself)
-  const pictures = media?.direct ? [] : await galleryImages(url.href);
+  const listed = media?.direct ? [] : await galleryImages(url.href);
+  if (isVideoPost(url, listed)) throw videoFailed(mediaError);
+  const pictures = listed.filter((u) => !isVideoFile(u));
   if (pictures.length > 0) {
     return {
       title: fileNameOf(new URL(pictures[0]!)) ?? url.hostname,
@@ -89,6 +91,7 @@ async function probeFresh(url: URL): Promise<ProbeResult> {
   }
   try {
     const img = await findImage(url.href, false);
+    if (isVideoPost(url, [img.url.href])) throw videoFailed(mediaError);
     return {
       title: img.title ?? fileNameOf(img.url) ?? url.hostname,
       thumbnail: img.url.href,
@@ -100,6 +103,7 @@ async function probeFresh(url: URL): Promise<ProbeResult> {
       source: url.hostname,
     };
   } catch (imageError) {
+    if (imageError instanceof VideoFailed) throw imageError;
     const file = await fileProbe(url);
     if (file) return file;
     if (media && (media.result.hasVideo || media.result.hasAudio)) {
@@ -114,6 +118,14 @@ async function probeFresh(url: URL): Promise<ProbeResult> {
     if (mediaError && friendlyMessage(mediaError) !== MSG.generic) throw mediaError;
     throw imageError instanceof AppError ? imageError : new AppError("we couldn't find media at that link.");
   }
+}
+
+class VideoFailed extends AppError {}
+
+/** Say why the video could not be had, if yt-dlp gave a reason worth repeating. */
+function videoFailed(mediaError: unknown): AppError {
+  const reason = mediaError ? friendlyMessage(mediaError) : MSG.generic;
+  return new VideoFailed(reason === MSG.generic ? "we couldn't get the video from that link. try again later." : reason);
 }
 
 /** A plain pdf, document or sheet at the link (decided by its content type), or null. */

@@ -7,7 +7,7 @@ import { AppError } from "../lib/errors";
 import { ensureJobDir, sanitizeFilename } from "../lib/files";
 import { copyArgs, ffmpegOutputArgs } from "../lib/formats";
 import { FILE_TYPES } from "../lib/filelink";
-import { galleryImages } from "../lib/gallery";
+import { galleryImages, isVideoFile } from "../lib/gallery";
 import { MAX_GIF_SECONDS } from "../lib/probe";
 import { safeGet } from "../lib/safefetch";
 import { zipSync } from "fflate";
@@ -125,7 +125,7 @@ async function extractImage(data: ExtractJobData, dir: string, report: (p: JobPr
   const format = data.format && ["jpg", "png", "webp"].includes(data.format) ? data.format : "jpg";
   report({ pct: null, stage: "downloading" });
   // a post with several pictures: fetch each (through the guarded fetch) and zip them
-  const pictures = await galleryImages(data.url);
+  const pictures = (await galleryImages(data.url)).filter((u) => !isVideoFile(u));
   if (pictures.length > 0) {
     const done = await extractGallery(pictures, format, dir, report);
     if (done) return done;
