@@ -30,10 +30,26 @@ export function isGifLink(link: URL, thumbnail: string | null): boolean {
   return /\.gifv?$/i.test(link.pathname) || /(^|\.)(giphy|tenor)\.com$/.test(host) || !!thumbnail?.includes("/tweet_video_thumb/");
 }
 
+const VIDEO_PAGES = [
+  /^vimeo\.com\/(.*\/)?\d+/,
+  /^dailymotion\.com\/video\//,
+  /^dai\.ly\/./,
+  /^(m\.)?youtube\.com\/(watch|shorts\/|live\/)/,
+  /^youtu\.be\/./,
+  /^streamable\.com\/./,
+  /^tiktok\.com\/@[^/]+\/video\//,
+  /^twitch\.tv\/videos\//,
+  /^clips\.twitch\.tv\/./,
+  /^(m\.)?facebook\.com\/(watch|reel\/|[^/]+\/videos\/)/,
+  /^fb\.watch\/./,
+];
+
 /** Is this post a video or gif? Then its pictures are only preview frames, and must not be offered as photos. */
 export function isVideoPost(link: URL, found: string[]): boolean {
   const host = link.hostname.toLowerCase().replace(/^www\./, "");
   if (host === "v.redd.it") return true;
+  // video-only sites (a direct picture address on them, like a thumbnail file, is still a picture)
+  if (VIDEO_PAGES.some((p) => p.test(host + link.pathname))) return true;
   if (host === "instagram.com" && /^\/(reels?|tv)\//.test(link.pathname)) return true;
   // X names its preview frames; a list with nothing but video files has no photos either
   return found.length > 0 && found.every((u) => isVideoFile(u) || /\/(ext_tw_video_thumb|amplify_video_thumb|tweet_video_thumb)\//.test(u));

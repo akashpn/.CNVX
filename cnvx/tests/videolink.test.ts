@@ -15,6 +15,12 @@ describe("a video or gif link never turns into pictures", () => {
     ["https://instagram.com/reels/abc/", []],
     ["https://www.instagram.com/tv/abc/", []],
     ["https://v.redd.it/abc", []],
+    ["https://vimeo.com/76979871", []],
+    ["https://www.dailymotion.com/video/x5e9eog", []],
+    ["https://www.youtube.com/watch?v=a", []],
+    ["https://youtu.be/a", []],
+    ["https://www.tiktok.com/@a/video/1", []],
+    ["https://www.facebook.com/a/videos/1/", []],
     ["https://x.com/a/status/1", [clip]],
     ["https://x.com/a/status/1", ["https://pbs.twimg.com/ext_tw_video_thumb/1/pu/img/a.jpg"]],
     ["https://x.com/a/status/1", ["https://pbs.twimg.com/tweet_video_thumb/a.jpg"]],
@@ -25,6 +31,8 @@ describe("a video or gif link never turns into pictures", () => {
   it.each([
     ["https://x.com/a/status/1", [photo]],
     ["https://www.instagram.com/p/abc/", [photo]],
+    ["https://www.tiktok.com/@a/photo/1", [photo]],
+    ["https://i.vimeocdn.com/video/1.jpg", [photo]],
     ["https://x.com/a/status/1", [photo, clip]], // mixed post: the photos are still photos
     ["https://example.com/reel/page", [photo]],
   ])("%s with %j is not", (link, found) => {
