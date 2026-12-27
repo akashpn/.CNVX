@@ -1,6 +1,7 @@
 import { config, PROBE_TIMEOUT_MS } from "./config";
 import { detectTools } from "./tools";
 import { run } from "../worker/run";
+import { proxyArgs } from "./guardproxy";
 import { cookieArgs } from "./ytdlp";
 
 export const MAX_GALLERY_IMAGES = 50;
@@ -66,7 +67,7 @@ export async function galleryImages(link: string): Promise<string[]> {
   try {
     const { stdout } = await run({
       cmd: config.galleryDlPath,
-      args: ["-g", "--range", `1-${MAX_GALLERY_IMAGES}`, ...cookieArgs(), "--", link],
+      args: ["-g", "--range", `1-${MAX_GALLERY_IMAGES}`, ...cookieArgs(), ...(await proxyArgs()), "--", link],
       timeoutMs: PROBE_TIMEOUT_MS,
     });
     return parseGalleryOutput(stdout);

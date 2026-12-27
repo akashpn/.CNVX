@@ -3,6 +3,8 @@ import { AppError, friendlyMessage, MSG } from "./errors";
 import { run } from "../worker/run";
 import type { ExtractKind, ProbeResult } from "./types";
 import { FILE_TYPES } from "./filelink";
+import { limiter } from "./limit";
+import { proxyArgs } from "./guardproxy";
 import { galleryImages, isGifLink, isVideoFile, isVideoPost } from "./gallery";
 import { contentTypeOf, findImage, isMediaType } from "./imagelink";
 import { ytdlpBaseArgs } from "./ytdlp";
@@ -18,6 +20,8 @@ export function canBeGif(hasVideo: boolean, duration: number | null | undefined)
 const CACHE_MS = 10 * 60 * 1000;
 const CACHE_MAX = 200;
 const cache = new Map<string, { at: number; result: ProbeResult }>();
+// each check can start yt-dlp and gallery-dl (about 100 MB each) and the server has 1 GB
+const probeSlot = limiter(3, 20);
 
 interface RawFormat {
   vcodec?: string | null;
@@ -53,7 +57,7 @@ const has = (codec: string | null | undefined) => codec !== undefined && codec !
 export async function probeUrl(url: URL): Promise<ProbeResult> {
   const hit = cache.get(url.href);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.result;
-  let result = await probeFresh(url);
+  let result = await probeSlot(() => probeFresh(url));
   if (isGifLink(url, result.thumbnail)) result = { ...result, hasVideo: true, hasAudio: false, kinds: ["gif"], count: undefined };
   cache.set(url.href, { at: Date.now(), result });
   if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value!); // oldest first
@@ -156,7 +160,7 @@ function fileNameOf(url: URL): string | null {
 async function probeMedia(url: URL): Promise<{ result: ProbeResult; direct: boolean }> {
   const { stdout } = await run({
     cmd: "yt-dlp",
-    args: ["-J", "--skip-download", ...ytdlpBaseArgs(), "--", url.href],
+    args: ["-J", "--skip-download", ...ytdlpBaseArgs(), ...(await proxyArgs()), "--", url.href],
     timeoutMs: PROBE_TIMEOUT_MS,
   });
 

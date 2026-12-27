@@ -61,7 +61,7 @@ const FILE_MP3 = "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3"
 describe("extract: links that are plain files", () => {
   it("a direct video file offers video and audio, and extracts as a playable mp4", async () => {
     const p = await postJson("/api/probe", { url: FILE_MP4 });
-    expect(p.json).toMatchObject({ hasVideo: true, hasAudio: true, kinds: ["video", "audio"] });
+    expect(p.json).toMatchObject({ hasVideo: true, hasAudio: true, kinds: ["video", "audio", "gif"] });
     const { json } = await postJson("/api/extract", { url: FILE_MP4, kind: "video" });
     const job = await waitForJob(json.jobId);
     expect(job.status).toBe("done");
@@ -122,9 +122,8 @@ describe("extract: bad input gets a friendly error", () => {
   });
 
   it("a video that does not exist fails with a clear message", async () => {
-    const { json } = await postJson("/api/extract", { url: GONE, kind: "video" });
-    const job = await waitForJob(json.jobId);
-    expect(job).toMatchObject({ status: "error", error: "this has been removed or doesn't exist." });
+    const r = await postJson("/api/extract", { url: GONE, kind: "video" });
+    expect([r.status, r.json]).toEqual([400, { error: "this has been removed or doesn't exist." }]);
   });
 });
 

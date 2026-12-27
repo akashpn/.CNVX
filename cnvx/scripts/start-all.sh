@@ -3,8 +3,6 @@
 # If either process exits, the container exits so Railway restarts it.
 set -u
 
-yt-dlp -U || true # keep the extractor current; offline or read-only installs just keep what they have
-
 npx tsx worker/index.ts &
 npx next start -p "${PORT:-3000}" &
 

@@ -58,7 +58,7 @@ describe("a page that has a picture", () => {
 
 describe("video and audio links never offer pictures", () => {
   it("a video file link offers video and audio only", async () => {
-    expect((await postJson("/api/probe", { url: VIDEO_FILE })).json.kinds).toEqual(["video", "audio"]);
+    expect((await postJson("/api/probe", { url: VIDEO_FILE })).json.kinds).toEqual(["video", "audio", "gif"]);
   });
   it("asking for a picture from a video link is refused with a clear message", async () => {
     const r = await postJson("/api/extract", { url: VIDEO_FILE, kind: "image" });

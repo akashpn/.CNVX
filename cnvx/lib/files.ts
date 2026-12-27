@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { config, TMP_DIR_NAME } from "./config";
+import { AppError } from "./errors";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -65,6 +66,20 @@ export function sanitizeFilename(name: string, fallback = "file"): string {
 /** Lowercase extension without the dot, or "". */
 export function extensionOf(name: string): string {
   return path.extname(name).replace(/^\./, "").toLowerCase();
+}
+
+/** Bytes used by the files under a folder (0 if it is not there). Files may vanish while we look. */
+export async function dirSize(dir: string): Promise<number> {
+  const entries = await fs.promises.readdir(dir, { withFileTypes: true, recursive: true }).catch(() => []);
+  const sizes = await Promise.all(
+    entries.filter((e) => e.isFile()).map((e) => fs.promises.stat(path.join(e.parentPath, e.name)).then((s) => s.size, () => 0)),
+  );
+  return sizes.reduce((a, b) => a + b, 0);
+}
+
+/** Refuse new work while the kept files already take up the space we allow. */
+export async function assertDiskRoom(): Promise<void> {
+  if ((await dirSize(rootDir())) > config.maxDiskMb * 1024 * 1024) throw new AppError("we're out of room right now. try again in a few minutes.", 503, 300);
 }
 
 /** Delete job dirs older than FILE_TTL_MIN. Returns how many were removed. */

@@ -124,3 +124,9 @@ Built: GitHub Actions builds the image into Azure Container Registry; Container 
 Concepts: container registry vs running app, DNS A/CNAME/TXT records, why datacenter IPs get blocked by YouTube.
 Why this way: Actions builds the image because student accounts block Azure's own cloud builds; the alternative was building locally and pushing.
 Question: why must this app stay at one replica, and what would you change to run two?
+
+## Hardening after audit (2026-12-28)
+Built: cancelled uploads free their slot, disk and link-check limits, a filtering proxy for yt-dlp/gallery-dl, mp4 naming, size/length messages, tests in CI.
+Concepts: a stream that is cancelled may never end by itself; a semaphore (only N at once); SSRF (a server tricked into calling its own private addresses).
+Why a proxy, not more URL checks: the downloader follows links we never see, so the check has to sit on the connection.
+Question: why does the proxy check numeric addresses separately from the DNS lookup?

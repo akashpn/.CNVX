@@ -4,7 +4,7 @@ import { errorResponse, readJsonObject } from "../../../lib/http";
 import { assertQueueCapacity, getQueue } from "../../../lib/queue";
 import { probeUrl } from "../../../lib/probe";
 import { enforceJobQuota, enforceRateLimit } from "../../../lib/ratelimit";
-import { newJobId } from "../../../lib/files";
+import { assertDiskRoom, newJobId } from "../../../lib/files";
 import type { ExtractKind } from "../../../lib/types";
 import { validateUrl } from "../../../lib/validate";
 
@@ -53,6 +53,7 @@ export async function POST(request: Request): Promise<Response> {
     if (request.signal.aborted) return new Response(null, { status: 499 });
 
     await assertQueueCapacity();
+    await assertDiskRoom();
     await enforceJobQuota(request);
     const jobId = newJobId();
     await getQueue().add(

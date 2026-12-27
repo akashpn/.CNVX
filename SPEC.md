@@ -43,7 +43,7 @@ All read in `lib/config.ts` only, with defaults. Nothing else touches `process.e
 |---|---|---|
 | `REDIS_URL` | `redis://127.0.0.1:6379` | Redis connection |
 | `MAX_UPLOAD_MB` | `100` | upload limit for convert |
-| `MAX_EXTRACT_MB` | `500` | yt-dlp `--max-filesize` |
+| `MAX_EXTRACT_MB` | `200` | yt-dlp `--max-filesize` |
 | `MAX_DURATION_MIN` | `60` | reject longer videos |
 | `FILE_TTL_MIN` | `60` | temp file lifetime |
 | `WORKER_CONCURRENCY` | `2` | parallel jobs |

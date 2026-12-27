@@ -4,7 +4,7 @@ import type { Job } from "bullmq";
 import sharp from "sharp";
 import { config } from "../lib/config";
 import { AppError } from "../lib/errors";
-import { ensureJobDir, sanitizeFilename } from "../lib/files";
+import { dirSize, ensureJobDir, sanitizeFilename } from "../lib/files";
 import { copyArgs, ffmpegOutputArgs } from "../lib/formats";
 import { FILE_TYPES } from "../lib/filelink";
 import { galleryImages, isGifLink, isVideoFile } from "../lib/gallery";
@@ -14,6 +14,7 @@ import { zipSync } from "fflate";
 import { findImage } from "../lib/imagelink";
 import type { ExtractJobData, JobProgress, JobResult } from "../lib/types";
 import { validateUrl } from "../lib/validate";
+import { proxyArgs } from "../lib/guardproxy";
 import { ytdlpBaseArgs } from "../lib/ytdlp";
 import { ffprobe, runFfmpeg } from "./ffmpeg";
 import { run } from "./run";
@@ -67,6 +68,7 @@ export async function extract(
   const args = [
     "--newline",
     ...ytdlpBaseArgs(),
+    ...(await proxyArgs()),
     "--restrict-filenames",
     "--max-filesize", `${config.maxExtractMb}M`,
     // several pieces at once, and smaller requests: much faster on throttled sites like YouTube
@@ -83,12 +85,19 @@ export async function extract(
   // (video + audio); each fills 0-100, so overall = (finished streams + current) / total.
   let streams = 1;
   let started = 0;
+  // streamed downloads ignore --max-filesize, so watch the folder too (two streams plus the merged file)
+  const tooBig = new AbortController();
+  const watch = setInterval(() => {
+    void dirSize(dir).then((bytes) => bytes > config.maxExtractMb * 2 * 1024 * 1024 && tooBig.abort());
+  }, 2000);
+  let skipped: string | undefined; // yt-dlp exits 0 when it skips a video for its size or length
   await run({
     cmd: "yt-dlp",
     args,
     cwd: dir,
-    signal,
+    signal: AbortSignal.any([signal, tooBig.signal]),
     onLine(line) {
+      if (/larger than max-filesize|does not pass filter/.test(line)) skipped = line;
       const formats = /^\[info\] .*Downloading \d+ format\(s\): (.+)$/.exec(line);
       if (formats?.[1]) {
         streams = formats[1].split("+").length;
@@ -108,7 +117,12 @@ export async function extract(
         report({ pct: null, stage: "processing" });
       }
     },
-  });
+  })
+    .catch((err) => {
+      throw tooBig.signal.aborted ? new AppError("this is larger than we allow.") : err;
+    })
+    .finally(() => clearInterval(watch));
+  if (skipped) throw new Error(skipped); // friendlyMessage turns it into "too large" or "too long"
 
   let output = await findOutput(dir, resultFile);
   if (data.kind === "video") {
@@ -279,16 +293,18 @@ export async function makeMp4Safe(file: string, report: (p: JobProgress) => void
   const probe = await ffprobe(file, signal);
   const videoOk = probe.videoCodec === "h264";
   const audioOk = probe.audioCodec === null || probe.audioCodec === "aac" || probe.audioCodec === "mp3";
-  if (videoOk && audioOk) return file;
+  const final = path.join(path.dirname(file), `${path.parse(file).name}.mp4`);
+  if (videoOk && audioOk && file === final) return file;
 
   const fixed = path.join(path.dirname(file), `${path.parse(file).name}.fixed.mp4`);
-  const outputArgs = videoOk
+  const outputArgs = videoOk && audioOk
+    ? ["-map", "0:v:0", "-map", "0:a:0?", "-c", "copy", "-movflags", "+faststart"]
+    : videoOk
     ? ["-map", "0:v:0", "-map", "0:a:0?", "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart"]
     : ffmpegOutputArgs("mp4");
   report({ pct: null, stage: "processing" });
   await runFfmpeg({ input: file, outputArgs, output: fixed, duration: probe.duration, report, signal });
   await fs.promises.rm(file, { force: true });
-  const final = file; // keep the name yt-dlp chose
   await fs.promises.rename(fixed, final);
   return final;
 }

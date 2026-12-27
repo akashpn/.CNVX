@@ -15,7 +15,8 @@ function str(name: string): string | undefined {
 export const config = {
   redisUrl: str("REDIS_URL") ?? "redis://127.0.0.1:6379",
   maxUploadMb: int("MAX_UPLOAD_MB", 100),
-  maxExtractMb: int("MAX_EXTRACT_MB", 500),
+  maxExtractMb: int("MAX_EXTRACT_MB", 200),
+  maxDiskMb: int("MAX_DISK_MB", 1200), // all job files together; the live disk is 2 GB
   maxDurationMin: int("MAX_DURATION_MIN", 60),
   fileTtlMin: int("FILE_TTL_MIN", 60),
   workerConcurrency: int("WORKER_CONCURRENCY", 2),
