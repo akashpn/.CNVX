@@ -7,7 +7,7 @@ import { AppError } from "../lib/errors";
 import { ensureJobDir, sanitizeFilename } from "../lib/files";
 import { copyArgs, ffmpegOutputArgs } from "../lib/formats";
 import { FILE_TYPES } from "../lib/filelink";
-import { galleryImages, isVideoFile } from "../lib/gallery";
+import { galleryImages, isGifLink, isVideoFile } from "../lib/gallery";
 import { MAX_GIF_SECONDS } from "../lib/probe";
 import { safeGet } from "../lib/safefetch";
 import { zipSync } from "fflate";
@@ -59,6 +59,10 @@ export async function extract(
   await validateUrl(data.url);
   if (data.kind === "image") return extractImage(data, dir, report);
   if (data.kind === "file") return extractFile(data, dir, report);
+  if (data.kind === "gif" && isGifLink(new URL(data.url), null)) {
+    const ready = await readyGif(data.url, dir);
+    if (ready) return ready;
+  }
 
   const args = [
     "--newline",
@@ -149,6 +153,21 @@ async function extractImage(data: ExtractJobData, dir: string, report: (p: JobPr
   else await image.webp().toFile(output);
 
   report({ pct: null, stage: "finishing" });
+  return describeFile(dir, output);
+}
+
+/** A link that already is a gif (or a gif site's page showing one) is saved as it is. Null: let yt-dlp try. */
+async function readyGif(link: string, dir: string): Promise<JobResult | null> {
+  const found = await findImage(link).catch(() => null);
+  if (!found) return null;
+  // gif sites may hand out the animation as webp; a still picture here is only a preview frame
+  const image = sharp(found.body, { animated: true, limitInputPixels: MAX_PIXELS });
+  const { format, pages = 1 } = await image.metadata().catch(() => ({ format: undefined, pages: 1 }));
+  if (format !== "gif" && !(format === "webp" && pages > 1)) return null;
+  const name = sanitizeFilename(found.title ?? path.parse(found.url.pathname).name, "animation");
+  const output = path.join(dir, `${name}.gif`);
+  if (format === "gif") await fs.promises.writeFile(output, found.body);
+  else await image.gif().toFile(output);
   return describeFile(dir, output);
 }
 

@@ -3,7 +3,7 @@ import { AppError, friendlyMessage, MSG } from "./errors";
 import { run } from "../worker/run";
 import type { ExtractKind, ProbeResult } from "./types";
 import { FILE_TYPES } from "./filelink";
-import { galleryImages, isVideoFile, isVideoPost } from "./gallery";
+import { galleryImages, isGifLink, isVideoFile, isVideoPost } from "./gallery";
 import { contentTypeOf, findImage, isMediaType } from "./imagelink";
 import { ytdlpBaseArgs } from "./ytdlp";
 
@@ -53,7 +53,8 @@ const has = (codec: string | null | undefined) => codec !== undefined && codec !
 export async function probeUrl(url: URL): Promise<ProbeResult> {
   const hit = cache.get(url.href);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.result;
-  const result = await probeFresh(url);
+  let result = await probeFresh(url);
+  if (isGifLink(url, result.thumbnail)) result = { ...result, hasVideo: true, hasAudio: false, kinds: ["gif"], count: undefined };
   cache.set(url.href, { at: Date.now(), result });
   if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value!); // oldest first
   return result;

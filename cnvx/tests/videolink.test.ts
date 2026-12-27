@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isVideoFile, isVideoPost } from "../lib/gallery";
+import { isGifLink, isVideoFile, isVideoPost } from "../lib/gallery";
 
 const photo = "https://pbs.twimg.com/media/abc?format=jpg&name=orig";
 const clip = "https://video.twimg.com/ext_tw_video/1/pu/vid/a.mp4?tag=1";
@@ -29,5 +29,21 @@ describe("a video or gif link never turns into pictures", () => {
     ["https://example.com/reel/page", [photo]],
   ])("%s with %j is not", (link, found) => {
     expect(isVideoPost(new URL(link), found)).toBe(false);
+  });
+});
+
+describe("a gif link offers only gif", () => {
+  it.each([
+    ["https://media.giphy.com/media/a/giphy.gif", null],
+    ["https://giphy.com/gifs/abc", null],
+    ["https://tenor.com/view/abc-123", null],
+    ["https://x.com/a/status/1", "https://pbs.twimg.com/tweet_video_thumb/a.jpg"],
+  ])("%s is a gif", (link, thumbnail) => {
+    expect(isGifLink(new URL(link), thumbnail)).toBe(true);
+  });
+
+  it("leaves videos and photos alone", () => {
+    expect(isGifLink(new URL("https://x.com/a/status/1"), "https://pbs.twimg.com/ext_tw_video_thumb/1/pu/img/a.jpg")).toBe(false);
+    expect(isGifLink(new URL("https://example.com/a.jpg"), null)).toBe(false);
   });
 });

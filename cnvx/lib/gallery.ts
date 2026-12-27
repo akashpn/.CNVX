@@ -24,6 +24,12 @@ export function parseGalleryOutput(out: string): string[] {
 
 export const isVideoFile = (link: string) => /\.(mp4|webm|mov|m4v|m3u8)$/i.test(new URL(link).pathname);
 
+/** A gif by its address, a gif site, or X's preview frame for a gif. */
+export function isGifLink(link: URL, thumbnail: string | null): boolean {
+  const host = link.hostname.toLowerCase();
+  return /\.gifv?$/i.test(link.pathname) || /(^|\.)(giphy|tenor)\.com$/.test(host) || !!thumbnail?.includes("/tweet_video_thumb/");
+}
+
 /** Is this post a video or gif? Then its pictures are only preview frames, and must not be offered as photos. */
 export function isVideoPost(link: URL, found: string[]): boolean {
   const host = link.hostname.toLowerCase().replace(/^www\./, "");
