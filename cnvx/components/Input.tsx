@@ -50,6 +50,7 @@ export function Input({ value, onChange, onSubmit, onFile, problem }: {
         />
       </div>
       <p className="mt-2 min-h-4 text-xs text-err" role="alert">{problem}</p>
+      <p className="mt-1 text-xs text-g2">youtube and reddit links don&apos;t work right now</p>
       <p className="mt-1 text-xs text-g3 pointer-coarse:hidden">paste anywhere · enter to go</p>
     </form>
   );

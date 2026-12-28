@@ -1,5 +1,5 @@
 import { config, PROBE_TIMEOUT_MS } from "./config";
-import { AppError, friendlyMessage, MSG } from "./errors";
+import { AppError, explainWalled, friendlyMessage, MSG } from "./errors";
 import { run } from "../worker/run";
 import type { ExtractKind, ProbeResult } from "./types";
 import { FILE_TYPES } from "./filelink";
@@ -57,7 +57,9 @@ const has = (codec: string | null | undefined) => codec !== undefined && codec !
 export async function probeUrl(url: URL): Promise<ProbeResult> {
   const hit = cache.get(url.href);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.result;
-  let result = await probeSlot(() => probeFresh(url));
+  let result = await probeSlot(() => probeFresh(url)).catch((err) => {
+    throw explainWalled(url, err);
+  });
   if (isGifLink(url, result.thumbnail)) result = { ...result, hasVideo: true, hasAudio: false, kinds: ["gif", "video"], count: undefined };
   cache.set(url.href, { at: Date.now(), result });
   if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value!); // oldest first

@@ -54,6 +54,16 @@ export function friendlyMessage(raw: unknown): string {
   return MSG.generic;
 }
 
+// these two ask our server to log in, so say which sites it is instead of leaving people guessing
+const WALLED = /(^|\.)(youtube\.com|youtu\.be|reddit\.com|redd\.it)$/;
+export const WALLED_MSG = "youtube and reddit links don't work right now. try a link from somewhere else.";
+
+/** The same error, or a clearer one when youtube or reddit refused us. */
+export function explainWalled(url: URL, err: unknown): unknown {
+  const refused = /needs a login|doesn't let us fetch/.test(friendlyMessage(err));
+  return refused && WALLED.test(url.hostname.toLowerCase()) ? new AppError(WALLED_MSG) : err;
+}
+
 // The worker stores failures on the job as "friendly: <text>" so the status
 // route can tell its own messages from BullMQ internals (stalled, lock lost...).
 const FRIENDLY_PREFIX = "friendly: ";
