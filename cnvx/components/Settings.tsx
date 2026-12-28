@@ -7,10 +7,11 @@ export interface Prefs {
   quality: string;
   videoFormat: string;
   audioFormat: string;
+  imageFormat: string;
 }
 
 const KEY = "cnvx:settings";
-const DEFAULTS: Prefs = { quality: "best", videoFormat: "mp4", audioFormat: "mp3" };
+const DEFAULTS: Prefs = { quality: "best", videoFormat: "mp4", audioFormat: "mp3", imageFormat: "jpg" };
 
 let memory: string | null = null; // used when storage is blocked, so choices still apply for this visit
 const EVENT = "cnvx-prefs";
@@ -78,6 +79,7 @@ export function Settings({ caps, prefs, onChange, open, onToggle }: {
               <Row label="default video quality" items={caps.extract.qualities} value={prefs.quality} onPick={(quality) => onChange({ ...prefs, quality })} />
               <Row label="default video format" items={caps.extract.formats.video} value={prefs.videoFormat} onPick={(videoFormat) => onChange({ ...prefs, videoFormat })} />
               <Row label="default audio format" items={caps.extract.formats.audio} value={prefs.audioFormat} onPick={(audioFormat) => onChange({ ...prefs, audioFormat })} />
+              <Row label="default image format" items={caps.extract.formats.image} value={prefs.imageFormat} onPick={(imageFormat) => onChange({ ...prefs, imageFormat })} />
             </>
           )}
           <p className="mt-4 text-xs text-g3">saved on this device. used as defaults only.</p>

@@ -57,7 +57,7 @@ export function Options({ caps, source, info, prefs, onBack, onStart }: {
   // saved defaults apply when this machine offers them; otherwise the first offered
   const defaultFor = (k: Kind) => {
     const list = caps.extract.formats[k];
-    const want = k === "video" ? prefs.videoFormat : k === "audio" ? prefs.audioFormat : "";
+    const want = k === "video" ? prefs.videoFormat : k === "audio" ? prefs.audioFormat : k === "image" ? prefs.imageFormat : "";
     return list.includes(want) ? want : (list[0] ?? "");
   };
   const [kind, setKind] = useState<Kind>(kinds[0] ?? "video");
