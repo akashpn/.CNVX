@@ -58,7 +58,7 @@ export async function probeUrl(url: URL): Promise<ProbeResult> {
   const hit = cache.get(url.href);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.result;
   let result = await probeSlot(() => probeFresh(url));
-  if (isGifLink(url, result.thumbnail)) result = { ...result, hasVideo: true, hasAudio: false, kinds: ["gif"], count: undefined };
+  if (isGifLink(url, result.thumbnail)) result = { ...result, hasVideo: true, hasAudio: false, kinds: ["gif", "video"], count: undefined };
   cache.set(url.href, { at: Date.now(), result });
   if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value!); // oldest first
   return result;

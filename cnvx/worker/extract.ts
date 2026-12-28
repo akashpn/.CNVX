@@ -60,9 +60,9 @@ export async function extract(
   await validateUrl(data.url);
   if (data.kind === "image") return extractImage(data, dir, report);
   if (data.kind === "file") return extractFile(data, dir, report);
-  if (data.kind === "gif" && isGifLink(new URL(data.url), null)) {
-    const ready = await readyGif(data.url, dir);
-    if (ready) return ready;
+  if ((data.kind === "gif" || data.kind === "video") && isGifLink(new URL(data.url), null)) {
+    const gif = await readyGif(data.url, dir);
+    if (gif) return describeFile(dir, data.kind === "video" ? await gifToVideo(gif, data.format ?? "mp4", report, signal) : gif);
   }
 
   const args = [
@@ -170,8 +170,8 @@ async function extractImage(data: ExtractJobData, dir: string, report: (p: JobPr
   return describeFile(dir, output);
 }
 
-/** A link that already is a gif (or a gif site's page showing one) is saved as it is. Null: let yt-dlp try. */
-async function readyGif(link: string, dir: string): Promise<JobResult | null> {
+/** The gif of a link that already is one (or a gif site's page showing one), saved as it is. Null: let yt-dlp try. */
+async function readyGif(link: string, dir: string): Promise<string | null> {
   const found = await findImage(link).catch(() => null);
   if (!found) return null;
   // gif sites may hand out the animation as webp; a still picture here is only a preview frame
@@ -182,7 +182,16 @@ async function readyGif(link: string, dir: string): Promise<JobResult | null> {
   const output = path.join(dir, `${name}.gif`);
   if (format === "gif") await fs.promises.writeFile(output, found.body);
   else await image.gif().toFile(output);
-  return describeFile(dir, output);
+  return output;
+}
+
+async function gifToVideo(file: string, format: string, report: (p: JobProgress) => void, signal: AbortSignal): Promise<string> {
+  const probe = await ffprobe(file, signal);
+  const out = path.join(path.dirname(file), `${path.parse(file).name}.${format}`);
+  report({ pct: null, stage: "converting" });
+  await runFfmpeg({ input: file, outputArgs: ffmpegOutputArgs(format), output: out, duration: probe.duration, report, signal });
+  await fs.promises.rm(file, { force: true });
+  return out;
 }
 
 async function toFormat(body: Buffer, format: string): Promise<Buffer> {

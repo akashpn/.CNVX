@@ -40,7 +40,7 @@ describe("a video or gif link never turns into pictures", () => {
   });
 });
 
-describe("a gif link offers only gif", () => {
+describe("a gif link is recognised", () => {
   it.each([
     ["https://media.giphy.com/media/a/giphy.gif", null],
     ["https://giphy.com/gifs/abc", null],
